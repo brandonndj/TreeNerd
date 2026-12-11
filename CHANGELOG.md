@@ -2,10 +2,15 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
-## 2026-12-11: Map stays on the map after opening a card
+## 2026-12-11: Map edges, card titles and the Tree types list
 
 ### Fixed
 - On iPhone, after you opened a tree or place, you could zoom or drag the map out past the edge of the map of Singapore, leaving a blank grey area under the card. The map now stops at its edges again.
+- On iPhone, the line under a card's title no longer cuts through the close button (X).
+
+### Changed
+- On iPhone, a card's title sits closer to the top, so its title bar takes less room and more of the card shows.
+- On iPhone and iPad, the Tree types list uses larger text, so it reads as a list rather than spaced-out lines. Each row stays big enough to tap.
 
 ### Internal
 - MapLibre keeps a move's `padding` on the camera, and `maxBounds` then only holds the padded part of the view in bounds. A `moveend` handler in `public/app.js` swaps the padding for the same view without it. Covered by a new iPhone test in `tests/e2e/ui.test.mjs`.

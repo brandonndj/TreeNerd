@@ -153,6 +153,16 @@ of the screen. Nothing moves on screen, and the whole screen is held inside the 
 stop passing padding:* `fitBounds` needs it to fit a place above the card, and resetting it afterwards
 covers every move, including future ones.
 
+**A compact title bar on iPhone cards (11 Dec 2026).** The grab bar used to be a 44-point strip of its own above
+the title, which made the title bar tall, and a one-line title bar was shorter than the X, so the divider shown
+once the card scrolls cut through the X's circle. The grab area is still 44 points tall (to tap and drag), but
+only its top 20 points are opaque: the rest lies clear over the top of the title. The X is level with the title's
+first line and the title bar is at least 40 points tall, so it always holds the 36-point circle.
+
+**Tree types list: larger text, not shorter rows (11 Dec 2026).** On touch screens every row must stay 44
+points tall to tap (PRINCIPLES.md), so the list is made to read less spaced out by using iOS list-size text
+(15 px) and less padding around its dividers, rather than by making the rows shorter.
+
 **Features hide until their data exists.** Trails and the per-resident rankings appear only once the
 live build has them. *Why:* code and data deploy separately, and an empty feature looks broken.
 

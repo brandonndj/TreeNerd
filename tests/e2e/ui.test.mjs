@@ -699,6 +699,34 @@ test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   await ctx.close();
 });
 
+test("iPhone: the card's title bar is compact and holds the whole X, scrolled or not (owner's report, 11 Dec 2026)", async () => {
+  for (const path of ["/?p=road/orchard-road", "/?t=10687021", "/?top=road:trees"]) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 15 Pro"], deviceScaleFactor: 1 });
+    await page.waitForSelector("#panel-body h2");
+    await page.waitForTimeout(500);
+    const at = () => page.evaluate(() => {
+      const p = document.querySelector("#panel").getBoundingClientRect(), x = document.querySelector("#close").getBoundingClientRect();
+      const bar = document.querySelector("#panel-body > .panel-head, #panel-body > h2").getBoundingClientRect();
+      const r = parseFloat(getComputedStyle(document.querySelector("#close"), "::before").height) / 2, mid = (x.top + x.bottom) / 2;
+      return { circleTop: mid - r - p.top, circleBottom: mid + r - p.top, barTop: bar.top - p.top, barBottom: bar.bottom - p.top,
+        titleTop: document.querySelector("#panel-body h2").getBoundingClientRect().top - p.top };
+    });
+    for (const scroll of [0, 300]) {
+      await page.evaluate((s) => { document.querySelector("#panel").scrollTop = s; }, scroll);
+      await page.waitForTimeout(200);
+      const m = await at();
+      // the divider under the title bar (shown once scrolled) passes below the X's circle, not through it
+      assert.ok(m.circleBottom <= m.barBottom - 2 && m.circleTop >= 12, `${path} scrolled ${scroll}: ${JSON.stringify(m)}`);
+      // the title starts just under the grab bar, not a whole tap-height below it
+      assert.ok(m.titleTop <= 28, `${path} scrolled ${scroll}: title starts ${m.titleTop} points down the card`);
+    }
+    // the grab bar is still a 44-point target
+    assert.ok((await page.locator("#handle").boundingBox()).height >= 43.5);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 test("iPhone: after a card opens, zooming and panning out stays inside the basemap (owner's report, 11 Dec 2026)", async () => {
   // reach the map object, for this test only: app.js keeps it to itself
   const expose = (ctx) => ctx.route(/\/app\.js(\?|$)/, async (r) => {
