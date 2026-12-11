@@ -129,6 +129,52 @@ test("back and forward step through what was opened", async () => {
   await ctx.close();
 });
 
+test("lists and species pages lead with the scientific name, like tree cards; older data still shows names", async () => {
+  // owner's report, 11 Dec 2026: lists still led with common names, and "Species here" showed NParks' placeholder "Tree"
+  const lead = (sel) => page.$$eval(sel, (rows) => rows.map((r) => {
+    const first = r.querySelector(":scope > span:first-child")?.firstElementChild;
+    return { sci: first?.matches(".sci-name") && !!first.querySelector("i"), text: r.textContent.trim() };
+  }));
+  let { ctx, page, errors } = await open("/?p=road/orchard-road");
+  await panelTitle(page, "Orchard Road");
+  await page.waitForSelector("#tree-list li");
+  for (const sel of [".bars .bar", "#tree-list li button"]) {
+    const rows = await lead(sel);
+    assert.ok(rows.length, sel);
+    assert.deepEqual(rows.filter((r) => !r.sci), [], `${sel}: rows not led by a scientific name`);
+  }
+  const bars = (await lead(".bars .bar")).map((r) => r.text);
+  assert.ok(bars.some((t) => /^Lagerstroemia floribunda\s+Malayan Crape Myrtle/.test(t)), JSON.stringify(bars));
+  await ctx.close();
+
+  ({ ctx, page, errors } = await open("/?near=1.2994,103.8455,250"));
+  await page.waitForSelector(".bars .bar");
+  const near = await lead(".bars .bar");
+  assert.deepEqual(near.filter((r) => !r.sci), [], "Species here: rows not led by a scientific name");
+  assert.deepEqual(near.filter((r) => /^(Tree|Palm|Unknown)\b/.test(r.text)), [], "a placeholder shown as a name");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  // a species page: the scientific name is the title, the common name and family under it
+  ({ ctx, page, errors } = await open("/?s=3106"));
+  await panelTitle(page, "Samanea saman");
+  assert.equal(await page.$$eval("#panel-body h2 i", (is) => is.map((i) => i.textContent).join(" ")), "Samanea saman");
+  assert.match(await page.textContent("#panel-body .sub"), /^Rain Tree · Fabaceae/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  // the live Worker before this change sent only "name" for nearby species: still shown, unchanged
+  ({ ctx, page, errors } = await open("/?near=1.2994,103.8455,250", undefined, B, (c) => c.route("**/api/near*", async (r) => {
+    const res = await r.fetch(), d = await res.json();
+    d.species = d.species.map(({ name, n }) => ({ name, n }));
+    await r.fulfill({ response: res, json: d });
+  })));
+  await page.waitForSelector(".bars .bar");
+  assert.ok((await page.textContent(".bars .bar")).trim().length > 2);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)

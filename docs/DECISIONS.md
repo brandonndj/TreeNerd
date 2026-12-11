@@ -141,8 +141,10 @@ dropped, along with the ages worked out from them (625 years).
 **A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
 scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
 it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
-convention has it (`scientificParts` in `public/names.js`). Species pages and lists still lead with the common name,
-which is what most visitors search for.
+convention has it (`scientificParts` in `public/names.js`). Species pages, lists, "Species here" and the map's
+hover label now lead with it too, the common name after it in grey (owner's report, 11 Dec 2026: one card leading with
+the scientific name and every list with the common name read as inconsistent). Search results still lead with the
+name the visitor typed a match for, which is usually the common name, with the scientific name under it.
 
 **Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
 name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't
