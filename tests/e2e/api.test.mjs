@@ -292,3 +292,13 @@ test("place replies keep alternate names (roads have names in other scripts)", a
   assert.ok(Array.isArray(d.alt) && d.alt.includes("乌节路"), JSON.stringify(d.alt));
   assert.equal(d.slug, "orchard-road");
 });
+
+test("trees near a spot: species are counted one by one, never merged by a shared name", async () => {
+  const d = await getJson("/api/near?lat=1.2994&lng=103.8455&r=100&limit=500");
+  assert.ok(d.trees.length === d.count && d.count > 0, "every tree in the circle is returned");
+  const per = new Map();
+  for (const t of d.trees) per.set(t.species_id, (per.get(t.species_id) || 0) + 1);
+  const expected = [...per.values()].sort((a, b) => b - a).slice(0, 10);
+  assert.deepEqual(d.species.map((s) => s.n), expected);
+  assert.ok(d.species.every((s) => typeof s.name === "string" && s.name && s.name !== "Tree"), JSON.stringify(d.species));
+});

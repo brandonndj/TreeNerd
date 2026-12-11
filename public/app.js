@@ -1,10 +1,31 @@
 /* TreeNerd front end: MapLibre + the Worker API. No build step. */
+import { speciesLabel, scientificSub, scientificParts, treeHeading } from "./names.js";
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = new Intl.NumberFormat("en-SG");
 /** Only allow https links from data into href attributes. */
 const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "https:" ? x.href : null; } catch { return null; } };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
-const fmtDate = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { day: "numeric", month: "short", year: "numeric" }); };
+// Dates and times are Singapore's (where the trees and NEA's stations are), whatever the device's time zone.
+const SG_TIME = { timeZone: "Asia/Singapore" };
+const fmtDate = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { ...SG_TIME, day: "numeric", month: "short", year: "numeric" }); };
+/** A girth or height band as NParks records it ("1.0-1.5", "0.6 - 1.0", "> 1.5", "more than 1.5m", "0m – 0.5m"), in one style: "1.0–1.5 m", "over 1.5 m". */
+function bandText(b) {
+  const s = String(b ?? "").trim().toLowerCase().replace(/m\b/g, "").replace(/\s+/g, " ").trim();
+  let m = /^(?:>|more than|over)\s*([\d.]+)$/.exec(s);
+  if (m) return `over ${m[1]} m`;
+  m = /^([\d.]+)\s*[-–]\s*([\d.]+)$/.exec(s);
+  if (m) return `${m[1]}–${m[2]} m`;
+  m = /^(?:<|less than|under)\s*([\d.]+)$/.exec(s);
+  if (m) return `under ${m[1]} m`;
+  return String(b ?? "").trim();
+}
+/** NParks' planting date, if it's one that can be true: not before Singapore's first botanic garden (1822) or in the future. */
+function plantedDate(s) {
+  const d = new Date(s);
+  return !s || isNaN(d) || d.getUTCFullYear() < 1822 || d > new Date() ? null : d;
+}
+/** The age NParks gives every tree it already had when it began plotting ("29 or more" in 2026), from the build (meta.age_cap). */
+const ageCap = () => state.meta?.age_cap ?? null;
 
 const CATS = [
   { code: 1, key: "street", label: "Street trees" },
@@ -77,7 +98,7 @@ const state = {
 async function api(path) {
   const r = await fetch(path);
   if (r.status === 429) throw new Error("Too many requests. Please try again in a minute.");
-  if (!r.ok) throw new Error((await r.json().catch(() => ({}))).error || r.statusText);
+  if (!r.ok) throw Object.assign(new Error((await r.json().catch(() => ({}))).error || r.statusText), { status: r.status });
   return r.json();
 }
 function toast(msg, ms = 3500) {
@@ -124,6 +145,17 @@ const map = new maplibregl.Map({
   },
 });
 map.touchZoomRotate.disableRotation();
+// Moves that keep a spot clear of the card pass `padding`, and MapLibre keeps it on the camera afterwards.
+// maxBounds then holds only the padded part of the view inside the basemap, so after a tree opened on a phone,
+// zooming out showed blank space past it under the card. Once a move ends, swap the padding for the same view
+// without it (centre = what's in the middle of the screen), so the whole screen stays inside the basemap again.
+const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
+map.on("moveend", () => {
+  const p = map.getPadding();
+  if (!(p.top || p.bottom || p.left || p.right)) return;
+  const c = map.getCanvas();
+  map.jumpTo({ center: map.unproject([c.clientWidth / 2, c.clientHeight / 2]), padding: NO_PADDING });
+});
 // Map credits: an (i) button that opens a small card, one source per line. Replaces MapLibre's own
 // attribution strip, which wrapped mid-phrase on phones and tablets.
 // Each line is one link (the whole row is the tap target), so nothing small sits inside a sentence.
@@ -337,7 +369,7 @@ function wireMapEvents() {
     const f = e.features[0];
     map.getCanvas().style.cursor = "pointer";
     const s = state.speciesDict[f.properties.s];
-    hover.innerHTML = `<b>${esc(s?.n || s?.sci || "Tree")}</b>${s?.sci && s?.n ? `<br><i>${esc(s.sci)}</i>` : ""}` +
+    hover.innerHTML = `<b>${esc(speciesLabel(s?.n, s?.sci))}</b>${scientificSub(s?.n, s?.sci) ? `<br><i>${esc(scientificSub(s?.n, s?.sci))}</i>` : ""}` +
       (f.properties.g ? `<br><span class="muted">Girth ${(f.properties.g / 100).toFixed(1)} m</span>` : "");
     hover.style.left = `${e.originalEvent.clientX + 14}px`;
     hover.style.top = `${e.originalEvent.clientY + 14}px`;
@@ -391,7 +423,7 @@ function showTreesHere(trees) {
     <p class="sub">They're too close together to tell apart. Pick one:</p>
     <ul class="list">${trees.map((t) => {
       const sp = state.speciesDict[t.s];
-      return `<li><button data-id="${Number(t.id)}"><span>${esc(sp?.n || sp?.sci || "Tree")}${sp?.n && sp?.sci ? ` <span class="muted sci">${esc(sp.sci)}</span>` : ""}</span>
+      return `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(sp?.n, sp?.sci))}${scientificSub(sp?.n, sp?.sci) ? ` <span class="muted sci">${esc(scientificSub(sp?.n, sp?.sci))}</span>` : ""}</span>
         <span class="meta">${[t.g ? `${(t.g / 100).toFixed(1)} m girth` : "", t.h ? `≤${Number(t.h)} m tall` : "", `#${Number(t.id)}`].filter(Boolean).join(" · ")}</span></button></li>`;
     }).join("")}</ul>`, { sheet: "half" });
   map.easeTo({ center: trees[0].lngLat, padding: panelPadding(), duration: 400 }); // keep the spot visible above the sheet
@@ -585,6 +617,11 @@ async function runSearch() {
   if (seq !== searchSeq || !geo.results.length) return;
   renderResults(text, local.results, geo.results, addressFirst);
 }
+/** A species search result: the name it goes by, with its scientific name under it unless that's the name. */
+function speciesResult(r) {
+  const sci = r.alt?.[0], common = r.name === sci ? null : r.name, sub = scientificSub(common, sci);
+  return `${esc(speciesLabel(common, sci))}${sub ? `<span class="r-alt">${esc(sub)}</span>` : ""}`;
+}
 function renderResults(text, local, addresses, addressFirst) {
   const addr = addresses.map((a) => ({ ...a, kind: "address" }));
   items = addressFirst ? [...addr, ...local].slice(0, 12) : [...local.slice(0, 8), ...addr].slice(0, 12);
@@ -595,7 +632,7 @@ function renderResults(text, local, addresses, addressFirst) {
         <span class="r-name">${esc(r.name)}<span class="r-alt">${esc(r.address)}</span></span></li>` : `
       <li role="option" id="opt-${i}" aria-selected="false">
         <span class="badge">${esc(KIND_LABEL[r.kind] || r.kind)}</span>
-        <span class="r-name">${esc(r.name)}${r.kind === "species" && r.alt?.[0] ? `<span class="r-alt">${esc(r.alt[0])}</span>` : ""}</span>
+        <span class="r-name">${r.kind === "species" ? speciesResult(r) : esc(r.name)}</span>
         <span class="r-count">${fmt.format(r.count)}</span></li>`).join("")
     : `<li class="empty" role="status">No matches for “${esc(text)}”</li>`;
   wireResults();
@@ -724,6 +761,11 @@ function restoreFromUrl(hasView = INITIAL_VIEW) {
   if (t) openTree(Number(t), !hasView && !p && !s);
 }
 
+/** A scientific name in italics, except ranks ("var."), "sp.", the hybrid sign and cultivar names (botanical convention). */
+const sciHtml = (name) => `<span class="sci-name">${scientificParts(name).map((p) => p.italic ? `<i>${esc(p.text)}</i>` : esc(p.text)).join(" ")}</span>`;
+/** A page that couldn't be opened: say why in words, not the server's terse message. */
+const notFound = (e, missing) => e.status === 404 ? `<h2>Not found</h2><p class="muted">${esc(missing)}</p>`
+  : `<h2>Couldn't load this</h2><p class="muted">${esc(e.message)}</p>`;
 const statTile = (value, label) => `<div class="stat"><b>${value}</b><span>${label}</span></div>`;
 const tonnes = (kg) => (kg >= 1000 ? `${fmt.format(Math.round(kg / 1000))} t` : `${fmt.format(Math.round(kg || 0))} kg`);
 
@@ -753,13 +795,16 @@ function originStack(native, total) {
 // Only the latest thing opened may draw the panel: a slow answer to an earlier tap is dropped.
 let navSeq = 0;
 
+/** A road description, unless it only restates where the road is ("X, a street that is located in the Central Region."). */
+const storyText = (t) => (t && !/^[^.]*\b(?:a|an) (?:street|road)\b[^.]*\blocated in the \w+(?:-\w+)? Region\.?$/i.test(t.trim()) ? t : "");
+
 // ---- place (road / park / area …)
 async function openPlace(kind, slug, bbox, fly = true) {
   const seq = ++navSeq;
   openPanel(`<p class="muted">Loading…</p>`, { sheet: "half" });
   let d;
   try { d = await api(`/api/place/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`); }
-  catch (e) { return seq === navSeq && openPanel(`<h2>Not found</h2><p class="muted">${esc(e.message)}</p>`); }
+  catch (e) { return seq === navSeq && openPanel(notFound(e, "This place isn't in the current data. It may have been renamed or merged with another in an update: try searching for it.")); }
   if (seq !== navSeq) return;
   state.place = d; state.species = null; state.placeSpecies = null;
   setUrl({ p: `${kind}/${d.slug || slug}` }); // an old section link shows the park's own address
@@ -789,10 +834,10 @@ async function highlightPlace(d, speciesId) {
 /** A Tree Conservation Area: the build's figures, NParks' rule, and what the map can't show. */
 function renderArea(d) {
   const extra = d.extra || {};
-  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: s.common || s.scientific || `Species ${s.id}`, sub: s.common ? s.scientific : "" }));
+  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: speciesLabel(s.common, s.scientific), sub: scientificSub(s.common, s.scientific) }));
   openPanel(`
     <h2>${esc(d.name)}</h2>
-    <p class="sub">${esc([KIND_LABEL.tca, extra.region].filter(Boolean).join(" · "))}</p>
+    <p class="sub">${esc(KIND_LABEL.tca)}</p>
     <div class="callout">${esc(TCA_RULE)} This includes trees on private land, such as homes and condos.</div>
     <p class="note">Most trees on private land aren't in NParks' records, so they aren't shown on this map. Check with NParks before cutting a large tree. Applications go to NParks or through the OneService app.</p>
     <div class="actions"><a class="btn" href="${NPARKS_TCA}" target="_blank" rel="noopener noreferrer">NParks: Tree Conservation Areas ↗</a></div>
@@ -815,7 +860,7 @@ function renderPlace(d) {
   const nativePct = pct(native["1"]), unknownPct = pct(native["null"]);
   const extra = d.extra || {};
   const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region].filter(Boolean).join(" · ");
-  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: s.common || s.scientific || `Species ${s.id}`, sub: s.common ? s.scientific : "" }));
+  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: speciesLabel(s.common, s.scientific), sub: scientificSub(s.common, s.scientific) }));
   openPanel(`
     <h2>${esc(d.name)}</h2>
     <p class="sub">${esc(sub)}${d.alt?.length ? ` · ${esc(d.alt.join(" · "))}` : ""}</p>
@@ -834,8 +879,8 @@ function renderPlace(d) {
     ${residentsNote(extra)}
     ${d.kind === "park" && extra.nature_reserve ? `<div class="callout">A nature reserve. NParks: "Our 4 nature reserves safeguard Singapore's ecosystems and are conserved under the Parks and Trees Act." <a href="${NPARKS_RESERVES}" target="_blank" rel="noopener noreferrer">NParks ↗</a></div>` : ""}
     ${placeWeatherPoint(d) ? WEATHER_SLOT : ""}
-    ${extra.type ? `<p class="note">${esc(extra.type)}. Trees counted are those within ${M("trail_max_m")} m of the route that NParks records; forest trees are not recorded one by one.</p>` : ""}
-    ${extra.story ? `<h3>About this road</h3><p>${esc(extra.story)}</p><p class="note">From the ${esc(extra.story_source || "National Library Board")}.</p>` : ""}
+    ${extra.type ? `<p class="note">${esc(extra.type)}. The trees counted are those NParks records within ${M("trail_max_m")} m of the route; forest trees aren't recorded one by one.</p>` : ""}
+    ${storyText(extra.story) ? `<h3>About this road</h3><p>${esc(extra.story)}</p><p class="note">From the ${esc(extra.story_source || "National Library Board")}.</p>` : ""}
 
     ${d.heritage_count ? `<div class="callout">🌟 ${d.heritage_count} heritage tree${d.heritage_count > 1 ? "s" : ""}</div>` : ""}
     ${safeUrl(extra.url) ? `<p><a href="${esc(safeUrl(extra.url))}" target="_blank" rel="noopener noreferrer">About this heritage road ↗</a></p>` : ""}
@@ -874,8 +919,8 @@ async function loadTreeList(d, offset) {
   const ul = $("#tree-list");
   if (!ul) return;
   ul.insertAdjacentHTML("beforeend", r.trees.map((t) => `
-    <li><button data-id="${Number(t.id)}"><span>${esc(t.common || t.scientific || "Tree")}${t.ht_no ? " 🌟" : ""}</span>
-      <span class="meta">${t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : ""}${t.height_band ? ` · ${esc(t.height_band)} m` : ""}</span></button></li>`).join(""));
+    <li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}${t.ht_no ? " 🌟" : ""}</span>
+      <span class="meta">${[t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : "", t.height_band ? `${esc(bandText(t.height_band))} tall` : ""].filter(Boolean).join(" · ")}</span></button></li>`).join(""));
   ul.querySelectorAll("button:not([data-wired])").forEach((b) => {
     b.dataset.wired = 1;
     b.addEventListener("click", () => openTree(Number(b.dataset.id), true, true));
@@ -890,7 +935,7 @@ async function openSpecies(id, fly = true) {
   openPanel(`<p class="muted">Loading…</p>`, { sheet: "half" });
   let s;
   try { s = await api(`/api/species/${encodeURIComponent(id)}`); }
-  catch (e) { return seq === navSeq && openPanel(`<h2>Not found</h2><p class="muted">${esc(e.message)}</p>`); }
+  catch (e) { return seq === navSeq && openPanel(notFound(e, "This species isn't in the current data: try searching for it.")); }
   if (seq !== navSeq) return;
   state.species = s; state.place = null;
   clearOverlays();
@@ -905,8 +950,8 @@ async function openSpecies(id, fly = true) {
     s.native_src ? "origin (native range entirely outside Asia)" : null,
   ].filter(Boolean);
   openPanel(`
-    <h2>${esc(s.common || s.scientific)}</h2>
-    <p class="sub"><span class="sci">${esc(s.scientific)}</span>${s.family ? ` · ${esc(s.family)}` : ""}</p>
+    <h2>${esc(speciesLabel(s.common, s.scientific))}</h2>
+    <p class="sub">${[scientificSub(s.common, s.scientific) ? `<span class="sci">${esc(scientificSub(s.common, s.scientific))}</span>` : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p>
     <div class="stats">${statTile(fmt.format(s.tree_count), "trees in Singapore")}${statTile(esc(nativeLabel || "—"), "origin")}</div>
     <dl class="kv">
       ${s.growth_form ? `<dt>Growth form</dt><dd>${esc(s.growth_form)}</dd>` : ""}
@@ -945,7 +990,7 @@ async function openTree(id, fly = true, keepContext = false) {
   // on a slow connection, say so instead of leaving the tap looking ignored
   const slow = setTimeout(() => seq === navSeq && openPanel(`<p class="muted" role="status">Loading tree…</p>`, { sheet: "half" }), 300);
   try { t = await api(`/api/tree/${encodeURIComponent(id)}`); }
-  catch (e) { if (seq === navSeq) toast(`Tree ${id}: ${e.message}`); return; }
+  catch (e) { if (seq === navSeq) toast(e.status === 404 ? `Tree ${id} isn't in NParks' current records.` : `Tree ${id}: ${e.message}`); return; }
   finally { clearTimeout(slow); }
   if (seq !== navSeq) return;
   state.tree = t;
@@ -955,6 +1000,9 @@ async function openTree(id, fly = true, keepContext = false) {
   const s = t.species || {};
   const cat = CATS.find((c) => c.key === t.category) || CATS.at(-1);
   const P = t.places || {};
+  const planted = plantedDate(t.date_planted);
+  // the scientific name is the heading (NParks officers go by it; owner's choice, 11 Dec 2026), the common name under it
+  const heading = treeHeading(s.common, s.scientific);
   // Where the tree is: one tappable row per place (a full-width 44-point target), so the facts above stay compact
   const whereRow = (label, kind, slug, name, meta = "", id = "") => `<li><button data-kind="${kind}" data-slug="${esc(slug)}"${id ? ` id="${id}"` : ""}>
     <span class="w-k">${label}</span><span class="w-v">${esc(name)}${meta ? ` <span class="muted">· ${meta}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
@@ -968,30 +1016,33 @@ async function openTree(id, fly = true, keepContext = false) {
     ...(t.tca ? [hasAreas() ? whereRow("Conservation area", "tca", slugify(t.tca), t.tca, "", "tca-link") : plainRow("Conservation area", t.tca)] : []),
   ];
   const rows = [
-    ["Girth", t.girth_m ? `${t.girth_m.toFixed(2)} m <span class="muted">(≈${Math.round((t.girth_m / Math.PI) * 100)} cm diameter)</span>${t.measure_flag ? " ⚠" : ""}` : esc(t.girth_band)],
-    ["Height", t.height_band ? `${esc(t.height_band)} m${t.measure_flag ? " ⚠" : ""}` : null],
-    ["Age", t.age != null && t.age >= 0 ? `~${Number(t.age)} years` : null],
-    ["Planted", esc(t.date_planted)],
+    ["Girth", t.girth_m ? `${t.girth_m.toFixed(2)} m <span class="muted">(≈${Math.round((t.girth_m / Math.PI) * 100)} cm diameter)</span>${t.measure_flag ? " ⚠" : ""}` : t.girth_band ? esc(bandText(t.girth_band)) : null],
+    ["Height", t.height_band ? `${esc(bandText(t.height_band))}${t.measure_flag ? " ⚠" : ""}` : null],
+    // NParks' estimate, not a measurement; one worked out from an impossible planting date (625 from "1400") isn't shown
+    ["Age", t.age != null && t.age >= 0 && !(t.date_planted && !planted)
+      ? `${ageCap() != null && t.age === ageCap() && !planted ? `${ageCap()}+ years` : `~${Number(t.age)} year${Number(t.age) === 1 ? "" : "s"}`} <span class="muted">(NParks' estimate)</span>` : null],
+    // may be the day the tree was first recorded rather than planted, so it's said to be NParks' record
+    ["Planted", planted ? `${esc(fmtDate(planted))} <span class="muted">(NParks' record)</span>` : null],
     ["Carbon", t.carbon_kg ? `~${tonnes(t.carbon_kg)} <span class="muted">(estimate)</span>` : CARBON_SKIP[t.carbon_skip] ? `<span class="muted">Not estimated: ${CARBON_SKIP[t.carbon_skip]}</span>` : null],
     ["Land use", esc(t.land_use)],
     ["Tree ID", `${Number(t.id)}`],
-    ["Updated", esc(t.last_edited)],
+    ["Record updated", esc(fmtDate(t.last_edited))],
   ].filter(([, v]) => v);
   openPanel(`
-    ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || state.species?.common || "list")}</button>` : ""}
-    <div class="panel-head"><h2>${esc(s.common || s.scientific || "Tree")}</h2>
-    <p class="sub"><span class="sci">${esc(s.scientific || "")}</span>${s.family ? ` · ${esc(s.family)}` : ""}</p></div>
+    ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || (state.species ? speciesLabel(state.species.common, state.species.scientific) : "list"))}</button>` : ""}
+    <div class="panel-head"><h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
+    <p class="sub">${[heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p></div>
     <p><span class="chip"><span class="dot" style="background:${catColor(cat.key)}"></span>${cat.label}</span>
       ${s.native === 1 ? `<span class="chip">Native</span>` : s.native === 0 ? `<span class="chip" ${s.native_src ? 'title="From Kew\'s World Checklist: native range entirely outside Asia"' : ""}>Non-native${s.native_src ? " ·&nbsp;Kew" : ""}</span>` : ""}
       ${t.incorrect ? `<span class="chip" title="Reported as incorrect on Trees.sg">⚠ Reported</span>` : ""}</p>
     ${t.ht_no ? `<div class="callout">🌟 <b>Heritage Tree ${esc(t.ht_no)}</b>${t.ht_desc ? `<br>${esc(t.ht_desc)}` : ""}${safeUrl(t.ht_url) ? `<br><a href="${esc(safeUrl(t.ht_url))}" target="_blank" rel="noopener noreferrer">Read its story ↗</a>` : ""}</div>` : ""}
-    ${t.measure_flag ? `<div class="callout warn">⚠ <b>Possible recording error.</b> The recorded girth (${Number(t.girth_m).toFixed(1)} m) and height (${esc(t.height_band)} m) can't both be right: the trunk would be wider than the tree is plausibly tall. One of them is probably mis-recorded in the source data, so no carbon estimate is shown.</div>` : ""}
+    ${t.measure_flag ? `<div class="callout warn">⚠ <b>Possible recording error.</b> The recorded girth (${Number(t.girth_m).toFixed(1)} m) and height (${esc(bandText(t.height_band))}) can't both be right: the trunk would be wider than the tree is plausibly tall. One of them is probably mis-recorded in the source data, so no carbon estimate is shown.</div>` : ""}
     <h3>Details</h3>
     <dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("")}</dl>
     ${where.length ? `<h3>Location</h3><ul class="where">${where.join("")}</ul>` : ""}
     ${t.tca ? `<p class="note">${esc(TCA_RULE.replace("Inside a Tree Conservation Area, cutting any tree", "Cutting a tree in this area"))}</p>` : ""}
     <div class="actions">
-      ${s.id ? `<button class="btn" id="sp">All ${esc(s.common || s.scientific)} trees</button>` : ""}
+      ${s.id ? `<button class="btn" id="sp">All ${esc(speciesLabel(s.common, s.scientific))} trees</button>` : ""}
       ${safeUrl(s.ffw_url) ? `<a class="btn" href="${esc(safeUrl(s.ffw_url))}" target="_blank" rel="noopener noreferrer">Flora &amp; Fauna Web ↗</a>` : ""}
       <a class="btn" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${Number(t.lat)},${Number(t.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
       <button class="btn" id="share">🔗 Share</button>
@@ -1053,11 +1104,11 @@ async function nearby(lat, lng, r = 150, label = null) {
     <div class="stats">${statTile(fmt.format(d.count), "trees")}${statTile(d.trees.length ? `${Number(d.trees[0].dist_m)} m` : "—", "to the nearest tree")}</div>
     ${WEATHER_SLOT}
     <h3>Species here</h3>${barList(d.species.map((s) => ({ label: s.name, n: s.n })), d.count)}
-    ${heritageTrees.length ? `<h3>Heritage trees here</h3><ul class="list">${heritageTrees.map((t) => `<li><button data-id="${Number(t.id)}"><span>🌟 ${esc(t.common || t.scientific || "Tree")}</span>
+    ${heritageTrees.length ? `<h3>Heritage trees here</h3><ul class="list">${heritageTrees.map((t) => `<li><button data-id="${Number(t.id)}"><span>🌟 ${esc(speciesLabel(t.common, t.scientific))}</span>
       <span class="meta">${Number(t.dist_m)} m</span></button></li>`).join("")}</ul>` : ""}
     ${poiSection(d.pois, `Within ${r} m`, true)}
     <h3>Nearest trees</h3>
-    <ul class="list">${d.trees.slice(0, 40).map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(t.common || t.scientific || "Tree")}</span>
+    <ul class="list">${d.trees.slice(0, 40).map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}</span>
       <span class="meta">${Number(t.dist_m)} m${t.girth_m ? ` · ${t.girth_m.toFixed(1)} m girth` : ""}</span></button></li>`).join("")}</ul>
     <div class="actions">${[100, 250, 500].filter((x) => x !== r).map((x) => `<button class="btn" data-r="${x}">${x} m</button>`).join("")}
       <button class="btn" id="share">🔗 Share</button></div>`,
@@ -1134,10 +1185,10 @@ const M = (k) => fmt.format(METHOD[k]);
 const TEMP_BANDS = [[33, "very-hot"], [31, "hot"], [29, "warm"], [26, "mild"], [-Infinity, "cool"]];
 const tempBand = (c) => TEMP_BANDS.find(([min]) => c >= min)[1];
 const WEATHER_SLOT = `<div id="weather" class="weather-card" role="group" aria-label="Weather now" hidden></div>`;
-const hm = (at) => new Date(at).toLocaleTimeString("en-SG", { hour: "numeric", minute: "2-digit" });
-const hour = (at) => new Date(at).toLocaleTimeString("en-SG", { hour: "numeric" });
+const hm = (at) => new Date(at).toLocaleTimeString("en-SG", { ...SG_TIME, hour: "numeric", minute: "2-digit" });
+const hour = (at) => new Date(at).toLocaleTimeString("en-SG", { ...SG_TIME, hour: "numeric" });
 // The point sent is rounded to 0.001° (about 100 m, for caching and privacy), so distances are shown no finer than that.
-const away = (m) => (m >= 1000 ? `${(m / 1000).toFixed(1)} km` : m < 100 ? "under 100 m" : `${Math.round(m / 100) * 100} m`);
+const away = (m) => (m >= 950 ? `${(m / 1000).toFixed(1)} km` : m < 100 ? "under 100 m" : `${Math.round(m / 100) * 100} m`);
 const wxRow = (k, v, where, cls = "") => `<li class="wx-row ${cls}"><span class="wx-k">${k}</span><span class="wx-v">${v}<span class="wx-src">${where}</span></span></li>`;
 /** Fill the weather card with whatever NEA has fresh readings for (the Worker drops stale ones); hidden if none. */
 async function showWeather(lat, lng, from = "this spot") {
@@ -1194,8 +1245,8 @@ async function showWeather(lat, lng, from = "this spot") {
 
 // ---- changes: trees added to / no longer in NParks' records
 const changeRow = (c) => `<li><button data-change="${c.change === "added" ? "added" : "removed"}" data-id="${Number(c.tree_id)}" data-lng="${Number(c.lng)}" data-lat="${Number(c.lat)}">
-  <span><span class="delta ${c.change === "added" ? "plus" : "minus"}">${c.change === "added" ? "+" : "−"}</span> ${esc(c.common || c.scientific || "Tree")}${c.place ? ` <span class="muted">· ${esc(c.place)}</span>` : ""}</span>
-  <span class="meta">${c.girth_m ? `${Number(c.girth_m).toFixed(1)} m · ` : ""}${esc(fmtDate(c.seen))}</span></button></li>`;
+  <span><span class="delta ${c.change === "added" ? "plus" : "minus"}">${c.change === "added" ? "+" : "−"}</span> ${esc(speciesLabel(c.common, c.scientific))}${c.place ? ` <span class="muted">· ${esc(c.place)}</span>` : ""}</span>
+  <span class="meta">${c.girth_m ? `${Number(c.girth_m).toFixed(1)} m girth · ` : ""}${esc(fmtDate(c.seen))}</span></button></li>`;
 const CHANGE_NOTE = `<p class="note">Compared with NParks' records at each update. A tree that's no longer listed isn't always felled; it may have been re-recorded.</p>`;
 function changesSection(rows) {
   if (!rows) return ""; // not tracked for this kind of place
@@ -1237,7 +1288,7 @@ async function openChanges() {
   openPanel(`
     <h2>Recent changes</h2>
     <p class="sub">Trees added to, or no longer in, NParks' records</p>
-    ${byBuild.size ? `<ul class="list plain">${[...byBuild.values()].map((b) => `<li><span>${esc(fmtDate(b.seen))}${b.since ? ` <span class="muted">since ${esc(fmtDate(b.since))}</span>` : ""}</span>
+    ${byBuild.size ? `<ul class="list plain">${[...byBuild.values()].map((b) => `<li><span>${esc(fmtDate(b.seen))} update${b.since ? ` <span class="muted">· since ${esc(fmtDate(b.since))}</span>` : ""}</span>
         <span class="meta"><span class="delta plus">+${fmt.format(b.added)}</span> · <span class="delta minus">−${fmt.format(b.removed)}</span></span></li>`).join("")}</ul>
       <h3>Latest</h3><ul class="list">${d.trees.slice(0, 150).map(changeRow).join("")}</ul>${CHANGE_NOTE}`
     : `<p class="muted">Nothing yet. TreeNerd compares NParks' records at every update, so changes will appear here after the next one.</p>`}
@@ -1283,7 +1334,7 @@ async function openTop(kind = "road", by = "trees") {
     ${kind === "tree" ? "" : chips(bysFor(kind), by, "by")}
     ${(kind === "tree" ? d.trees : d.places).length ? "" : `<p class="muted">Nothing to rank yet.</p>`}
     <ol class="list ranked">${kind === "tree"
-      ? d.trees.map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(t.common || t.scientific || "Tree")}${t.ht_no ? " 🌟" : ""}${t.place ? ` <span class="muted">· ${esc(t.place)}</span>` : ""}</span>
+      ? d.trees.map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}${t.ht_no ? " 🌟" : ""}${t.place ? ` <span class="muted">· ${esc(t.place)}</span>` : ""}</span>
           <span class="meta">${Number(t.girth_m).toFixed(1)} m girth</span></button></li>`).join("")
       : d.places.map((r) => `<li><button data-kind="${esc(r.kind)}" data-slug="${esc(r.slug)}"><span>${esc(r.name)}</span>
           <span class="meta">${value(r)}</span></button></li>`).join("")}</ol>
@@ -1321,7 +1372,7 @@ $("#about").addEventListener("click", () => {
       <h3>How it's worked out</h3>
       <ul>
         <li><b>Roads</b> are matched to the nearest named road within ${M("road_max_m")} m. A park tree that close to a road counts for both, so it appears on the road's page and the park's.</li>
-        <li><b>Carbon</b> is an estimate from girth, height and the species' wood density (Chave et al. 2014), not a measurement. It isn't estimated for palms, or for trunks recorded as wider than ${(METHOD.carbon_max_diameter_cm / 100).toFixed(1)} m across, which the model doesn't cover.</li>
+        <li><b>Carbon</b> is an estimate from girth, height and the species' wood density (Chave et al. 2014), not a measurement. It isn't estimated for palms, pandans and bamboo, for trunks recorded as wider than ${(METHOD.carbon_max_diameter_cm / 100).toFixed(1)} m across, which the model doesn't cover, or for trees whose girth and height can't both be right.</li>
         <li><b>Changes</b> come from comparing NParks' records at each update. A tree that's no longer listed isn't always felled.</li>
         <li><b>Trails</b> count the trees NParks records within ${M("trail_max_m")} m of the route. Nature reserve trails aren't listed, because forest trees aren't recorded one by one.</li>
         <li><b>Trees per resident</b> uses the ${METHOD.residents_year} census, which counts residents only. Areas with under ${M("min_residents")} residents get no figure.</li>
@@ -1331,6 +1382,8 @@ $("#about").addEventListener("click", () => {
         <li><b>Tree Conservation Areas</b> are NParks' two gazetted areas (Central and Changi), with boundaries from NParks. ${esc(TCA_RULE)} The rule covers private land too, but most private trees aren't in NParks' records, so they aren't on this map. The site doesn't say whether a particular tree needs approval: NParks' records don't say at what height each girth was measured.</li>
         <li><b>The "Conservation" tree type</b> is NParks' own layer of "conservation trees". NParks doesn't publish what it covers; most of these trees are in nature parks and reserves. It isn't the same as the Tree Conservation Areas: most trees in those areas are street, park or Botanic Gardens trees.</li>
         <li><b>Heights</b> are published in 3 m bands.</li>
+        <li><b>Age</b> is NParks' estimate, not a measurement. ${ageCap() != null ? `NParks began plotting trees about ${ageCap()} years ago, so a tree it already had is listed as ${ageCap()}, shown here as "${ageCap()}+".` : "Trees NParks already had when it began plotting are all listed at the same age, so for them it means that age or more."} A planting date is as NParks records it, and may be the day the tree was recorded rather than planted. Dates before 1822 or in the future are errors, so they aren't shown, and neither are ages worked out from them.</li>
+        <li><b>Names</b> are NParks'. Where NParks records "Tree", "Palm" or "Unknown" instead of a common name, the scientific name is shown; "Wild Species" (a tree whose species wasn't identified) is shown as "Species not identified", and a genus alone (such as "Vitex Species") as "Vitex sp.".</li>
         <li><b>Origin</b> comes from NParks. Where NParks has none, a species is marked non-native only if Kew records its whole native range outside Asia; otherwise it stays unknown rather than guessed.</li>
       </ul>
       <h3>Feedback</h3>

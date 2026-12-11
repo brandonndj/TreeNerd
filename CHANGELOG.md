@@ -2,6 +2,45 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
+## 2026-12-11: More accurate tree cards and clearer wording
+
+### Fixed
+- A tree's age is now labelled as NParks' estimate. Trees NParks was already recording when it began plotting, about 29 years ago, show as "29+ years" instead of "~29 years". A planting date is labelled as NParks' record, since it may be the day the tree was plotted. Dates that can't be right, such as the year 1400, are no longer shown, and neither are ages worked out from them. "29+" appears after the next weekly data update.
+- Where NParks records "Tree", "Palm" or "Unknown" instead of a species' common name, the scientific name is shown instead. Trees whose species wasn't identified ("Wild Species") now say "Species not identified", and a genus alone reads "Vitex sp.".
+- The "Species here" list for trees near a spot counted different species that share a name as one. Each species is now counted on its own.
+- Weather times are shown in Singapore time on every device. Outside Singapore they used to show the device's own time.
+- A weather station 950–999 m away now reads "1.0 km away" instead of "1000 m away".
+- Girth and height ranges are written the same way everywhere, for example "1.0–1.5 m" and "over 1.5 m".
+- The date a tree's record was last updated now reads like other dates, for example "19 Feb 2026".
+- Recent changes list each tree's girth as "girth", and each update reads "7 Dec 2026 update · since 30 Nov 2026".
+- A place or species that isn't in the current data now explains why instead of only saying "not found".
+- Park names such as "Pulau Ubin and Chek Jawa" no longer capitalise "and" or "by". This takes effect after the next weekly data update.
+
+### Changed
+- On a tree's card, the scientific name is now the title, as NParks officers use it, in italics as botanical names are written. The common name and family sit under it.
+- Road descriptions that only say where a road is (such as "a street that is located in the Central Region") are no longer shown.
+- A Tree Conservation Area's page no longer repeats NParks' region description under its name.
+- The gap between a tree's name and its tags is smaller.
+- The About panel explains how ages and names are shown, and which trees have no carbon estimate.
+
+### Internal
+- `pipeline/build.py`: `date_planted` is null before 1822 or after the build, and so is an `age` worked out from such a date. The new `meta.age_cap` is the highest age of trees without a planting date. `pipeline/audit.py` checks both. `title()` keeps small words lowercase. The fixture's summary gained `age_cap` by hand, since there is no local full build to regenerate it from.
+- CI fixes: wrangler 4.158.0 → 4.173.1 for a new high-severity advisory in its `ws` dependency (GHSA-37g9-w4hg-h9qr; development and deploy tool only, nothing that runs on the site). The basemap-edge test zooms through the map instead of the mouse wheel, which mobile WebKit doesn't support.
+- `public/names.js` holds the name rules for the app and the Worker (`tsconfig` now allows JS). `/api/near` groups species by id.
+
+## 2026-12-11: Map edges, card titles and the Tree types list
+
+### Fixed
+- On iPhone, after you opened a tree or place, you could zoom or drag the map out past the edge of the map of Singapore, leaving a blank grey area under the card. The map now stops at its edges again.
+- On iPhone, the line under a card's title no longer cuts through the close button (X).
+
+### Changed
+- On iPhone, a card's title sits closer to the top, so its title bar takes less room and more of the card shows.
+- On iPhone and iPad, the Tree types list uses larger text, so it reads as a list rather than spaced-out lines. Each row stays big enough to tap.
+
+### Internal
+- MapLibre keeps a move's `padding` on the camera, and `maxBounds` then only holds the padded part of the view in bounds. A `moveend` handler in `public/app.js` swaps the padding for the same view without it. Covered by a new iPhone test in `tests/e2e/ui.test.mjs`.
+
 ## 2026-11-26: Nature reserves, park paths, one Botanic Gardens
 
 ### Added

@@ -109,6 +109,25 @@ def clean_scientific(s):
     return out + (f" {cv.group(0)}" if cv else "")
 
 
+EARLIEST_PLANTING = 1822  # Singapore's first botanic garden; NParks' earlier dates (1400, 1500, 1753) are errors
+
+
+def planting_date(ms, now=None):
+    """NParks' DatePlanted (epoch ms) as YYYY-MM-DD, or None when missing or impossible (before 1822, or in the future)."""
+    if ms in (None, ""):
+        return None
+    try:
+        t = time.gmtime(float(ms) / 1000)
+    except (ValueError, OverflowError, OSError):
+        return None
+    if t.tm_year < EARLIEST_PLANTING or float(ms) / 1000 > (time.time() if now is None else now):
+        return None
+    return time.strftime("%Y-%m-%d", t)
+
+
+SMALL_WORDS = {"and", "of", "the", "by", "at", "in", "on", "to", "for"}  # "Gardens by the Bay", not "By The"
+
+
 def title(s):
     """'TAI KENG GARDENS PG' -> 'Tai Keng Gardens PG'; expand a few NParks abbreviations."""
     if not s:
@@ -124,6 +143,7 @@ def title(s):
         else:
             words.append(re.sub(r"(?<!')[a-z]+", lambda m: m.group(0).capitalize(), w.lower(), count=0)
                          if not w.islower() else w)
+    words = [w.lower() if i and w.lower() in SMALL_WORDS else w for i, w in enumerate(words)]
     out = " ".join(words)
     return re.sub(r"\((\w)", lambda m: "(" + m.group(1).upper(), out)
 
@@ -404,14 +424,17 @@ def main():
                             "common": names[0] if names else None, "aliases": names[1:], "family": None,
                             "growth_form": None, "native_distribution": None, "conservation_status": None,
                             "native": None, "ffw_url": None, "tree_count": 0}
-        dp = p.get("DatePlanted")
+        raw_dp = p.get("DatePlanted")
+        dp = planting_date(raw_dp)
         le = p.get("last_edited_date")
         trees.append({
             "id": tid, "lng": round(lng, 7), "lat": round(lat, 7), "species_id": sid,
             "girth_m": girth, "girth_band": girth_band(girth) if girth else (p.get("Girth") or None),
             "size": p.get("SIZE") or None, "height_band": hb, "height_m": hm,
-            "age": to_int(p.get("AGE")), "category": cat,
-            "date_planted": time.strftime("%Y-%m-%d", time.gmtime(dp / 1000)) if dp else None,
+            # NParks' estimated age (29 for trees already recorded when NParks began plotting them, so "29 or more").
+            # An age worked out from an impossible planting date (such as 625 years from "1400") is dropped with it.
+            "age": None if raw_dp not in (None, "") and dp is None else to_int(p.get("AGE")), "category": cat,
+            "date_planted": dp,
             "incorrect": 1 if p.get("incorrect") == 1 else 0,
             "last_edited": time.strftime("%Y-%m-%d", time.gmtime(le / 1000)) if le and le > 0 else None,
         })
@@ -876,6 +899,9 @@ def write_outputs(trees, species, places, road_source, source_edit, t0, enrichme
         "method": {"road_max_m": ROAD_MAX, "trail_max_m": extras.TRAIL_MAX, "station_radius_m": JOINS.get("stationRadiusM", 250),
                    "carbon_max_diameter_cm": round(CARBON_MAX_GIRTH_M / math.pi * 100),
                    "min_residents": extras.MIN_RESIDENTS, "residents_year": extras.RESIDENTS_YEAR},
+        # NParks lists the trees it already had when it began plotting at one age ("29" in 2026): the highest age of
+        # trees without a planting date. The app shows it as "29+". From the data, so not one of the method's limits.
+        "age_cap": max((t["age"] for t in trees if t["age"] is not None and not t["date_planted"]), default=None),
         # place kinds whose id is a property of every tree in the tiles (the app highlights by it)
         "tile_keys": TILE_KEYS,
         "species_enrichment": {k: v for k, v in (enrichment or {}).items() if k != "family_differences"},

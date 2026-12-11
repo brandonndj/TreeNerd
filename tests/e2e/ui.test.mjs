@@ -131,7 +131,10 @@ test("back and forward step through what was opened", async () => {
 
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
-  await panelTitle(page, "Rain Tree");
+  // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)
+  await panelTitle(page, "Samanea saman");
+  assert.equal(await page.$$eval("#panel-body h2 i", (is) => is.map((i) => i.textContent).join(" ")), "Samanea saman");
+  assert.match(await page.textContent("#panel-body .panel-head .sub"), /^Rain Tree · Fabaceae/);
   const text = await page.textContent("#panel-body");
   assert.match(text, /4\.38 m/);
   assert.match(text, /Orchard Road/);
@@ -299,7 +302,7 @@ test("weather card: every reading names where it's from, lightning first, nothin
   await t.ctx.close();
 });
 
-test("tree page: name, scientific name and close button stay in view while scrolling; places are one tappable row each", async () => {
+test("tree page: scientific name, common name and close button stay in view while scrolling; places are one tappable row each", async () => {
   for (const device of ["iPhone 15 Pro", "iPad Mini"]) {
     const { ctx, page, errors } = await open("/?t=10687021", { ...devices[device], deviceScaleFactor: 1 });
     await page.waitForSelector(".where");
@@ -308,7 +311,7 @@ test("tree page: name, scientific name and close button stay in view while scrol
     const at = () => page.evaluate(() => {
       const p = document.querySelector("#panel").getBoundingClientRect(), x = document.querySelector("#close").getBoundingClientRect();
       const h = document.querySelector("#panel-body h2").getBoundingClientRect();
-      const sci = document.querySelector(".panel-head .sci").getBoundingClientRect();
+      const sci = document.querySelector(".panel-head .sub").getBoundingClientRect(); // the common name and family
       const under = document.elementFromPoint(sci.left + 4, (sci.top + sci.bottom) / 2);
       return { xIn: x.top >= p.top - 1 && x.bottom <= p.bottom, hIn: h.top >= p.top - 1 && h.top < p.top + 120,
         sciShown: sci.top >= h.bottom - 1 && sci.bottom < p.top + 170 && !!under?.closest(".panel-head"),
@@ -566,8 +569,13 @@ test("place pages: road story, residents, amenities and heritage", async () => {
   const { ctx, page, errors } = await open("/?p=road/orchard-road");
   await panelTitle(page, "Orchard Road");
   assert.match(await page.textContent("#panel-body .sub"), /乌节路/, "the road's name in another script is shown");
-  assert.match(await page.textContent("#panel-body"), /About this road[\s\S]*National Library Board/);
+  // a description that only says where the road is adds nothing, so it isn't shown (owner's review, 11 Dec 2026)
+  assert.doesNotMatch(await page.textContent("#panel-body"), /About this road|located in the Central Region/);
   await ctx.close();
+  const cl = await open("/?p=road/clemenceau-avenue");
+  await panelTitle(cl.page, "Clemenceau Avenue");
+  assert.match(await cl.page.textContent("#panel-body"), /About this road[\s\S]*Newton Circus[\s\S]*National Library Board/);
+  await cl.ctx.close();
   const area = await open("/?p=planning_area/newton");
   await panelTitle(area.page, "Newton");
   assert.match(await area.page.textContent("#panel-body"), /trees per 1,000 residents[\s\S]*2020 census/);
@@ -697,6 +705,118 @@ test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before);
   assert.deepEqual(errors, []);
   await ctx.close();
+});
+
+// A tree as the API returns it, with the quirks of NParks' records (owner's review, 11 Dec 2026)
+const TREE = (over = {}) => ({ id: 999001, lng: 103.8455, lat: 1.2994, girth_m: null, girth_band: "more than 1.5m", height_band: "9-12",
+  height_m: 12, age: 29, category: "street", date_planted: null, incorrect: 0, road_dist: 8.2, tca: null, nature_way: null,
+  land_use: "Road", ht_no: null, carbon_kg: null, carbon_skip: null, last_edited: "2026-02-19", measure_flag: 0,
+  species: { id: 4358, scientific: "Knema laurina", common: "Tree", family: "Myristicaceae", native: null, aliases: [] },
+  places: {}, ...over });
+const stubTree = (tree) => (c) => c.route("**/api/tree/999001", (r) => r.fulfill({ json: tree }));
+const cardRows = (page) => page.$$eval("#panel-body dl.kv dt", (dts) => Object.fromEntries(dts.map((dt) => [dt.textContent, dt.nextElementSibling.textContent.replace(/\s+/g, " ").trim()])));
+
+test("tree card: age is NParks' estimate (29+ for trees recorded from the start), bands and dates one way, no placeholder names", async () => {
+  const { ctx, page, errors } = await open("/?t=999001", undefined, B, stubTree(TREE()));
+  await page.waitForSelector("#panel-body dl.kv");
+  const rows = await cardRows(page);
+  // NParks lists every tree it already had when it began plotting at the same age (meta.age_cap): that age or more
+  assert.equal(rows.Age, "29+ years (NParks' estimate)");
+  assert.equal(rows.Planted, undefined);
+  assert.equal(rows.Girth, "over 1.5 m");
+  assert.equal(rows.Height, "9–12 m");
+  assert.equal(rows["Record updated"], "19 Feb 2026");
+  assert.equal(await page.textContent("#panel-body h2"), "Knema laurina", "'Tree' is NParks' placeholder, not a name");
+  assert.equal((await page.textContent("#panel-body .panel-head .sub")).trim(), "Myristicaceae", "the scientific name isn't repeated");
+  assert.match(await page.textContent("#sp"), /^All Knema laurina trees$/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // a planting date is NParks' record (it may be when the tree was plotted); one that can't be true is dropped, with its age
+  for (const [date, age, want, wantAge] of [["1942-07-01", 83, "1 Jul 1942 (NParks' record)", "~83 years (NParks' estimate)"],
+    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"]]) {
+    const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, age, girth_m: 1.3, girth_band: "1.0-1.5",
+      species: { id: 6437, scientific: "Wild Species", common: null, family: null, native: null, aliases: [] } })));
+    await t.page.waitForSelector("#panel-body dl.kv");
+    const r = await cardRows(t.page);
+    assert.equal(r.Planted, want, `${date}`);
+    assert.equal(r.Age, wantAge, `${date}: age ${age}`);
+    assert.match(r.Girth, /^1\.30 m/);
+    assert.equal(await t.page.textContent("#panel-body h2"), "Species not identified");
+    await t.ctx.close();
+  }
+});
+
+test("weather times are Singapore's on a device set to another time zone; 950 m reads 1.0 km", async () => {
+  const wx = (c) => c.route("**/api/weather*", (r) => r.fulfill({ json: { reading: { celsius: 28.7, station: "Scotts Road", dist_m: 960,
+    at: "2026-12-11T09:08:00+08:00" }, heat: null, forecast: null, rain: null, lightning: null, uv: null, air: null } }));
+  const { ctx, page, errors } = await open("/?near=1.2994,103.8455,150", { viewport: { width: 1280, height: 800 }, timezoneId: "America/New_York" }, B, wx);
+  await page.waitForSelector("#weather:not([hidden]) .weather-where");
+  const where = (await page.textContent("#weather .weather-where")).replace(/\s+/g, " ").trim();
+  assert.match(where, /Scotts Road station 1\.0 km away · 9:08\s?am/i, where);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("iPhone: the card's title bar is compact and holds the whole X, scrolled or not (owner's report, 11 Dec 2026)", async () => {
+  for (const path of ["/?p=road/orchard-road", "/?t=10687021", "/?top=road:trees"]) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 15 Pro"], deviceScaleFactor: 1 });
+    await page.waitForSelector("#panel-body h2");
+    await page.waitForTimeout(500);
+    const at = () => page.evaluate(() => {
+      const p = document.querySelector("#panel").getBoundingClientRect(), x = document.querySelector("#close").getBoundingClientRect();
+      const bar = document.querySelector("#panel-body > .panel-head, #panel-body > h2").getBoundingClientRect();
+      const r = parseFloat(getComputedStyle(document.querySelector("#close"), "::before").height) / 2, mid = (x.top + x.bottom) / 2;
+      return { circleTop: mid - r - p.top, circleBottom: mid + r - p.top, barTop: bar.top - p.top, barBottom: bar.bottom - p.top,
+        titleTop: document.querySelector("#panel-body h2").getBoundingClientRect().top - p.top };
+    });
+    for (const scroll of [0, 300]) {
+      await page.evaluate((s) => { document.querySelector("#panel").scrollTop = s; }, scroll);
+      await page.waitForTimeout(200);
+      const m = await at();
+      // the divider under the title bar (shown once scrolled) passes below the X's circle, not through it
+      assert.ok(m.circleBottom <= m.barBottom - 2 && m.circleTop >= 12, `${path} scrolled ${scroll}: ${JSON.stringify(m)}`);
+      // the title starts just under the grab bar, not a whole tap-height below it
+      assert.ok(m.titleTop <= 28, `${path} scrolled ${scroll}: title starts ${m.titleTop} points down the card`);
+    }
+    // the grab bar is still a 44-point target
+    assert.ok((await page.locator("#handle").boundingBox()).height >= 43.5);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
+test("iPhone: after a card opens, zooming and panning out stays inside the basemap (owner's report, 11 Dec 2026)", async () => {
+  // reach the map object, for this test only: app.js keeps it to itself
+  const expose = (ctx) => ctx.route(/\/app\.js(\?|$)/, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: `${await res.text()}\nwindow.__map = map;` });
+  });
+  for (const [path, title] of [["/?t=10687021", null], ["/?p=road/orchard-road", "Orchard Road"]]) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 15 Pro"], deviceScaleFactor: 1 }, B, expose);
+    if (title) await panelTitle(page, title); else await page.waitForSelector("#panel-body h2");
+    await page.waitForFunction(() => !window.__map.isMoving());
+    await page.waitForTimeout(300);
+    const sheetTop = (await page.locator("#panel").boundingBox()).y;
+    if (!title) { // the tree is in view above the card, where the card's opening move put it
+      const y = await page.evaluate(() => window.__map.project(window.__map.getSource("sel")._data.features[0].geometry.coordinates).y);
+      assert.ok(y > 60 && y < sheetTop, `tree at y=${Math.round(y)}, card starts at ${Math.round(sheetTop)}`);
+    }
+    // zoom right out, then push the map north, as far as it goes (through the map: mobile WebKit has no mouse wheel,
+    // and the limits apply to every way of moving it)
+    await page.evaluate(() => window.__map.zoomTo(5, { duration: 0 }));
+    await page.evaluate(() => window.__map.panBy([0, 3000], { duration: 0 }));
+    const v = await page.evaluate(() => {
+      const m = window.__map, c = m.getCanvas(), w = c.clientWidth, h = c.clientHeight;
+      const corners = [[0, 0], [w, h]].map((p) => m.unproject(p));
+      return { west: corners[0].lng, north: corners[0].lat, east: corners[1].lng, south: corners[1].lat };
+    });
+    const [[w, s], [e, n]] = [[103.582, 1.15], [104.164, 1.4935]]; // BASEMAP_AREA in app.js
+    const eps = 1e-4;
+    assert.ok(v.south >= s - eps && v.north <= n + eps && v.west >= w - eps && v.east <= e + eps,
+      `${path}: the whole screen stays on the basemap ${JSON.stringify(v)}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
 });
 
 // ---- iPhone and iPad: the devices TreeNerd is mostly used on

@@ -127,6 +127,36 @@ under 26 °C is the coolest 5%, 26-29 a typical night or morning, 29-31 a typica
 afternoon, 33 and up the hottest 2%. *Why:* a global scale would show almost every reading as hot.
 Recheck against a newer year if the colours start to feel wrong.
 
+**Age is NParks' estimate, with 29 shown as "29+" (11 Dec 2026).** The tree card shows NParks' AGE field as
+"~N years (NParks' estimate)". NParks began plotting trees about 29 years before 2026, so every tree it already had
+is listed as 29 (82,051 trees, none with a planting date; no tree without one is 28). For those trees, 29 means
+"29 or more". The build publishes that age as `meta.age_cap`, the highest age among trees without a planting date,
+so the app never has a year written into it. Builds without the field show plain "~29 years". A first version of
+this review dropped the field as "not an age". The owner pointed out that 29 is when plotting began, and the
+estimate is useful once it's caveated. Planting dates are labelled as NParks' record, because some may be the day
+a tree was plotted. *Why 1822:* it's the year of Singapore's first botanic garden, so no planting record can be
+older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the future. Both are
+dropped, along with the ages worked out from them (625 years).
+
+**A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
+scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
+it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
+convention has it (`scientificParts` in `public/names.js`). Species pages and lists still lead with the common name,
+which is what most visitors search for.
+
+**Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
+name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't
+identified, and "Genus Species" for a genus alone. Showing them as names made a "Tree" species the most common common
+name, and the trees-near-here card added different species together under it. The rule is in one file,
+`public/names.js`, used by the app and the Worker's link previews, so they can't disagree. The nearby card now counts
+by species, not by name. The CSV keeps NParks' text unchanged, because it's a copy of the records. Names that are
+real but wrong in NParks' data (one *Vitex* is called "Wild Cinnamon") aren't corrected: the site can't tell which
+half is wrong.
+
+**Dates and times are Singapore's (11 Dec 2026).** Weather times and dates used the device's time zone, so a
+reading taken at 9:08 am showed as "1:08 am" outside Singapore. They're always shown in Singapore time, where the
+trees and stations are.
+
 ## Design (iPhone and iPad first)
 
 **Colour-blind-safe colours.** Every set of colours that means something stays distinguishable with
@@ -144,6 +174,24 @@ a button) or Show/Hide (which would sit above the checkboxes and read as "hide t
 still shows a dot per type and the number of trees on the map, so the colours can be read and a filter
 can't be forgotten: switched-off types are hollow rings and the count reads "4 of 6 types". "Show all"
 appears only while something is off. Counts are the build's per-type counts.
+
+**Camera padding is dropped once a move ends (11 Dec 2026).** Moves that keep a spot clear of the card
+pass `padding`, and MapLibre (4.7.1) keeps it on the camera. `maxBounds` then holds only the padded part
+of the view inside the basemap, so after opening a card on iPhone you could zoom out and see blank space
+under the card. A `moveend` handler swaps the padding for the same view without it, centred on the middle
+of the screen. Nothing moves on screen, and the whole screen is held inside the basemap again. *Why not
+stop passing padding:* `fitBounds` needs it to fit a place above the card, and resetting it afterwards
+covers every move, including future ones.
+
+**A compact title bar on iPhone cards (11 Dec 2026).** The grab bar used to be a 44-point strip of its own above
+the title, which made the title bar tall, and a one-line title bar was shorter than the X, so the divider shown
+once the card scrolls cut through the X's circle. The grab area is still 44 points tall (to tap and drag), but
+only its top 20 points are opaque: the rest lies clear over the top of the title. The X is level with the title's
+first line and the title bar is at least 40 points tall, so it always holds the 36-point circle.
+
+**Tree types list: larger text, not shorter rows (11 Dec 2026).** On touch screens every row must stay 44
+points tall to tap (PRINCIPLES.md), so the list is made to read less spaced out by using iOS list-size text
+(15 px) and less padding around its dividers, rather than by making the rows shorter.
 
 **Features hide until their data exists.** Trails and the per-resident rankings appear only once the
 live build has them. *Why:* code and data deploy separately, and an empty feature looks broken.

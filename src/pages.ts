@@ -1,4 +1,5 @@
 // HTML page metadata (titles, descriptions, link previews) and sitemap.xml.
+import { commonName, scientificName, speciesLabel, UNIDENTIFIED_LABEL } from "../public/names.js";
 const SITE = "https://treenerd.fyi";
 // Never "every tree": NParks records managed trees, not the forests. The count is the live build's.
 const defaultDesc = (treeCount?: number | null) =>
@@ -20,6 +21,8 @@ const KIND_LABEL: Record<string, string> = {
   constituency: "Constituency", heritage_road: "Heritage road", trail: "Trail",
   tca: "Tree Conservation Area",
 };
+/** A height band as NParks records it ("9-12") in words: "9–12 m". */
+const bandText = (b: string) => `${b.replace(/\s*-\s*/, "–")} m`;
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,119}$/;
 const fmt = new Intl.NumberFormat("en-SG");
 
@@ -37,10 +40,11 @@ export async function pageMeta(db: D1Database, url: URL, treeCount?: number | nu
            LEFT JOIN places rd ON rd.id=t.road_id LEFT JOIN places pk ON pk.id=t.park_id WHERE t.id=?`,
       ).bind(Number(t)).first<Record<string, string | number | null>>();
       if (r) {
-        const name = String(r.common ?? r.scientific ?? "Tree");
+        const name = speciesLabel(r.common, r.scientific);
         const where = r.road ?? r.park;
-        const facts = [r.scientific && r.common ? `${r.scientific}` : "", r.girth_m ? `girth ${Number(r.girth_m).toFixed(1)} m` : "",
-          r.height_band ? `${r.height_band} m tall` : ""].filter(Boolean).join(", ");
+        const sci = commonName(r.common) ? scientificName(r.scientific) : null;
+        const facts = [sci ?? "", r.girth_m ? `girth ${Number(r.girth_m).toFixed(1)} m` : "",
+          r.height_band ? `${bandText(String(r.height_band))} tall` : ""].filter(Boolean).join(", ");
         return { title: `${name}${where ? ` on ${where}` : ""} · TreeNerd`,
           description: `${name}${where ? ` on ${where}` : ""}${facts ? ` (${facts})` : ""}. Explore Singapore's trees on TreeNerd.`,
           url: `${SITE}/?t=${t}` };
@@ -57,7 +61,7 @@ export async function pageMeta(db: D1Database, url: URL, treeCount?: number | nu
             ? (await db.prepare(`SELECT id, common, scientific FROM species WHERE id IN (${ids.map(() => "?").join(",")})`).bind(...ids)
               .all<{ id: number; common: string | null; scientific: string }>()).results
             : [];
-          const top = ids.map((id) => names.find((n) => n.id === id)).filter(Boolean).map((n) => n!.common ?? n!.scientific);
+          const top = ids.map((id) => names.find((n) => n.id === id)).filter(Boolean).map((n) => speciesLabel(n!.common, n!.scientific));
           return { title: `${r.name} trees · TreeNerd`,
             description: `${r.name} (${KIND_LABEL[kind].toLowerCase()}): ${fmt.format(r.tree_count)} trees, ${fmt.format(r.species_count)} species${top.length ? `. Most common: ${top.join(", ")}` : ""}.`,
             url: `${SITE}/?p=${kind}/${slug}` };
@@ -68,10 +72,10 @@ export async function pageMeta(db: D1Database, url: URL, treeCount?: number | nu
       const r = await db.prepare("SELECT common, scientific, family, tree_count FROM species WHERE id=?").bind(Number(s))
         .first<{ common: string | null; scientific: string; family: string | null; tree_count: number }>();
       if (r) {
-        const name = r.common ?? r.scientific;
-        const plural = /tree$/i.test(name) ? `${name}s` : `${name} trees`;
+        const name = speciesLabel(r.common, r.scientific), sci = commonName(r.common) ? scientificName(r.scientific) : null;
+        const plural = name === UNIDENTIFIED_LABEL ? "Trees with no species identified" : /tree$/i.test(name) ? `${name}s` : `${name} trees`;
         return { title: `${plural} in Singapore · TreeNerd`,
-          description: `${name}${r.common ? ` (${r.scientific})` : ""}${r.family ? `, ${r.family}` : ""}: ${fmt.format(r.tree_count)} trees in Singapore. See where they grow.`,
+          description: `${name}${sci ? ` (${sci})` : ""}${r.family ? `, ${r.family}` : ""}: ${fmt.format(r.tree_count)} trees in Singapore. See where they grow.`,
           url: `${SITE}/?s=${s}` };
       }
     }
