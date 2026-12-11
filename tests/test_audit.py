@@ -44,16 +44,20 @@ class ConsistencyTests(unittest.TestCase):
     def test_a_consistent_build_passes(self):
         self.assertEqual(audit.consistency(make_db(), META, SEARCH), [])
 
-    def test_ages_must_come_from_a_planting_date(self):
+    def test_impossible_planting_dates_are_caught(self):
         meta = {**META, "built_at": "2026-12-14T00:00:00Z"}
         def problems(sql):
             db = make_db()
             db.execute(sql)
             return "\n".join(audit.consistency(db, meta, SEARCH))
-        self.assertEqual(problems("UPDATE trees SET date_planted='1942-07-01', age=84 WHERE id=100"), "")
-        self.assertIn("age but no planting date", problems("UPDATE trees SET age=29 WHERE id=100"))  # NParks' AGE field
-        self.assertIn("age doesn't match", problems("UPDATE trees SET date_planted='1942-07-01', age=3 WHERE id=100"))
-        self.assertIn("before 1822", problems("UPDATE trees SET date_planted='1400-11-06', age=626 WHERE id=100"))
+        self.assertEqual(problems("UPDATE trees SET date_planted='1942-07-01', age=83 WHERE id=100"), "")
+        self.assertEqual(problems("UPDATE trees SET age=29 WHERE id=100"), "")  # NParks' estimate, no date needed
+        self.assertIn("before 1822", problems("UPDATE trees SET date_planted='1400-11-06' WHERE id=100"))
+        self.assertIn("after the build", problems("UPDATE trees SET date_planted='2027-01-01' WHERE id=100"))
+        db = make_db()
+        db.execute("UPDATE trees SET age=29")
+        self.assertEqual(audit.consistency(db, {**meta, "age_cap": 29}, SEARCH), [])
+        self.assertIn("age cap 30", "\n".join(audit.consistency(db, {**meta, "age_cap": 30}, SEARCH)))
 
     def test_a_wrong_place_count_is_caught(self):
         places = [(10, "road", "orchard-road", "Orchard Road", 3, 1, 0, 300.0, "[[1,2]]"),

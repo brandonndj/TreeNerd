@@ -125,13 +125,6 @@ def planting_date(ms, now=None):
     return time.strftime("%Y-%m-%d", t)
 
 
-def years_since(date, now=None):
-    """Whole years from a YYYY-MM-DD date to now (UTC)."""
-    y, m, d = (int(x) for x in date.split("-"))
-    n = time.gmtime(time.time() if now is None else now)
-    return n.tm_year - y - ((n.tm_mon, n.tm_mday) < (m, d))
-
-
 SMALL_WORDS = {"and", "of", "the", "by", "at", "in", "on", "to", "for"}  # "Gardens by the Bay", not "By The"
 
 
@@ -431,15 +424,16 @@ def main():
                             "common": names[0] if names else None, "aliases": names[1:], "family": None,
                             "growth_form": None, "native_distribution": None, "conservation_status": None,
                             "native": None, "ffw_url": None, "tree_count": 0}
-        dp = planting_date(p.get("DatePlanted"))
+        raw_dp = p.get("DatePlanted")
+        dp = planting_date(raw_dp)
         le = p.get("last_edited_date")
         trees.append({
             "id": tid, "lng": round(lng, 7), "lat": round(lat, 7), "species_id": sid,
             "girth_m": girth, "girth_band": girth_band(girth) if girth else (p.get("Girth") or None),
             "size": p.get("SIZE") or None, "height_band": hb, "height_m": hm,
-            # NParks' AGE field isn't the tree's age (82,000 trees are all "29", big trunks are "0"), so the age is
-            # worked out from the planting date, and is blank without one (docs/DECISIONS.md)
-            "age": years_since(dp) if dp else None, "category": cat,
+            # NParks' estimated age (29 for trees already recorded when NParks began plotting them, so "29 or more").
+            # An age worked out from an impossible planting date (such as 625 years from "1400") is dropped with it.
+            "age": None if raw_dp not in (None, "") and dp is None else to_int(p.get("AGE")), "category": cat,
             "date_planted": dp,
             "incorrect": 1 if p.get("incorrect") == 1 else 0,
             "last_edited": time.strftime("%Y-%m-%d", time.gmtime(le / 1000)) if le and le > 0 else None,
@@ -905,6 +899,9 @@ def write_outputs(trees, species, places, road_source, source_edit, t0, enrichme
         "method": {"road_max_m": ROAD_MAX, "trail_max_m": extras.TRAIL_MAX, "station_radius_m": JOINS.get("stationRadiusM", 250),
                    "carbon_max_diameter_cm": round(CARBON_MAX_GIRTH_M / math.pi * 100),
                    "min_residents": extras.MIN_RESIDENTS, "residents_year": extras.RESIDENTS_YEAR},
+        # NParks lists the trees it already had when it began plotting at one age ("29" in 2026): the highest age of
+        # trees without a planting date. The app shows it as "29+". From the data, so not one of the method's limits.
+        "age_cap": max((t["age"] for t in trees if t["age"] is not None and not t["date_planted"]), default=None),
         # place kinds whose id is a property of every tree in the tiles (the app highlights by it)
         "tile_keys": TILE_KEYS,
         "species_enrichment": {k: v for k, v in (enrichment or {}).items() if k != "family_differences"},

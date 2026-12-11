@@ -127,13 +127,16 @@ under 26 °C is the coolest 5%, 26-29 a typical night or morning, 29-31 a typica
 afternoon, 33 and up the hottest 2%. *Why:* a global scale would show almost every reading as hot.
 Recheck against a newer year if the colours start to feel wrong.
 
-**Ages come from planting dates, not NParks' age field (11 Dec 2026).** NParks' records have an AGE field, which
-the tree card used to show as "~N years". It isn't a tree's age. On 11 December 2026, 82,051 trees were exactly 29
-with no planting date, trees with trunks over 1.5 m round were 0, and a 41 cm Rain Tree was 3. NParks doesn't say
-what the field counts. Where a planting date exists (15,956 trees), the field matches it, so the age is now worked
-out from the date and left blank without one. *Why 1822:* it's the year of Singapore's first botanic garden, so no
-planting record can be older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the
-future. Both are dropped rather than shown. The audit checks every age against its date.
+**Age is NParks' estimate, with 29 shown as "29+" (11 Dec 2026).** The tree card shows NParks' AGE field as
+"~N years (NParks' estimate)". NParks began plotting trees about 29 years before 2026, so every tree it already had
+is listed as 29 (82,051 trees, none with a planting date; no tree without one is 28). For those trees, 29 means
+"29 or more". The build publishes that age as `meta.age_cap`, the highest age among trees without a planting date,
+so the app never has a year written into it. Builds without the field show plain "~29 years". A first version of
+this review dropped the field as "not an age". The owner pointed out that 29 is when plotting began, and the
+estimate is useful once it's caveated. Planting dates are labelled as NParks' record, because some may be the day
+a tree was plotted. *Why 1822:* it's the year of Singapore's first botanic garden, so no planting record can be
+older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the future. Both are
+dropped, along with the ages worked out from them (625 years).
 
 **Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
 name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't

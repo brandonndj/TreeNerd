@@ -713,11 +713,12 @@ const TREE = (over = {}) => ({ id: 999001, lng: 103.8455, lat: 1.2994, girth_m: 
 const stubTree = (tree) => (c) => c.route("**/api/tree/999001", (r) => r.fulfill({ json: tree }));
 const cardRows = (page) => page.$$eval("#panel-body dl.kv dt", (dts) => Object.fromEntries(dts.map((dt) => [dt.textContent, dt.nextElementSibling.textContent.replace(/\s+/g, " ").trim()])));
 
-test("tree card: no age from NParks' age field, bands and dates written one way, placeholder names not shown", async () => {
+test("tree card: age is NParks' estimate (29+ for trees recorded from the start), bands and dates one way, no placeholder names", async () => {
   const { ctx, page, errors } = await open("/?t=999001", undefined, B, stubTree(TREE()));
   await page.waitForSelector("#panel-body dl.kv");
   const rows = await cardRows(page);
-  assert.equal(rows.Age, undefined, "NParks' age field isn't a tree's age");
+  // NParks lists every tree it already had when it began plotting at the same age (meta.age_cap): that age or more
+  assert.equal(rows.Age, "29+ years (NParks' estimate)");
   assert.equal(rows.Planted, undefined);
   assert.equal(rows.Girth, "over 1.5 m");
   assert.equal(rows.Height, "9–12 m");
@@ -727,13 +728,15 @@ test("tree card: no age from NParks' age field, bands and dates written one way,
   assert.match(await page.textContent("#sp"), /^All Knema laurina trees$/);
   assert.deepEqual(errors, []);
   await ctx.close();
-  // a planting date gives the age; one that can't be true is dropped
-  for (const [date, want] of [["1942-07-01", /^1 Jul 1942 \(\d{2} years ago\)$/], ["1400-11-06", undefined]]) {
-    const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, girth_m: 1.3, girth_band: "1.0-1.5",
+  // a planting date is NParks' record (it may be when the tree was plotted); one that can't be true is dropped, with its age
+  for (const [date, age, want, wantAge] of [["1942-07-01", 83, "1 Jul 1942 (NParks' record)", "~83 years (NParks' estimate)"],
+    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"]]) {
+    const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, age, girth_m: 1.3, girth_band: "1.0-1.5",
       species: { id: 6437, scientific: "Wild Species", common: null, family: null, native: null, aliases: [] } })));
     await t.page.waitForSelector("#panel-body dl.kv");
     const r = await cardRows(t.page);
-    if (want) assert.match(r.Planted, want); else assert.equal(r.Planted, undefined, `${date} isn't a real planting date`);
+    assert.equal(r.Planted, want, `${date}`);
+    assert.equal(r.Age, wantAge, `${date}: age ${age}`);
     assert.match(r.Girth, /^1\.30 m/);
     assert.equal(await t.page.textContent("#panel-body h2"), "Species not identified");
     await t.ctx.close();

@@ -5,7 +5,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 ## 2026-12-11: More accurate tree cards and clearer wording
 
 ### Fixed
-- Tree cards no longer show an "Age" taken from NParks' age field, which isn't a tree's age: many mature trees were listed as 29 or even 0 years old. A tree's age is now shown only when NParks records when it was planted, worked out from that date, for example "Planted 1 Jul 1942 (84 years ago)". Planting dates that can't be right, such as the year 1400, are no longer shown.
+- A tree's age is now labelled as NParks' estimate. Trees NParks was already recording when it began plotting, about 29 years ago, show as "29+ years" instead of "~29 years". A planting date is labelled as NParks' record, since it may be the day the tree was plotted. Dates that can't be right, such as the year 1400, are no longer shown, and neither are ages worked out from them. "29+" appears after the next weekly data update.
 - Where NParks records "Tree", "Palm" or "Unknown" instead of a species' common name, the scientific name is shown instead. Trees whose species wasn't identified ("Wild Species") now say "Species not identified", and a genus alone reads "Vitex sp.".
 - The "Species here" list for trees near a spot counted different species that share a name as one. Each species is now counted on its own.
 - Weather times are shown in Singapore time on every device. Outside Singapore they used to show the device's own time.
@@ -23,7 +23,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 - The About panel explains how ages and names are shown, and which trees have no carbon estimate.
 
 ### Internal
-- `pipeline/build.py`: `age` is now whole years from `date_planted` (or null), and `date_planted` is null before 1822 or after the build. `pipeline/audit.py` checks both. `title()` keeps small words lowercase. The fixture's ages were cleared to match, since there is no local full build to regenerate it from.
+- `pipeline/build.py`: `date_planted` is null before 1822 or after the build, and so is an `age` worked out from such a date. The new `meta.age_cap` is the highest age of trees without a planting date. `pipeline/audit.py` checks both. `title()` keeps small words lowercase. The fixture's summary gained `age_cap` by hand, since there is no local full build to regenerate it from.
 - `public/names.js` holds the name rules for the app and the Worker (`tsconfig` now allows JS). `/api/near` groups species by id.
 
 ## 2026-12-11: Map edges, card titles and the Tree types list

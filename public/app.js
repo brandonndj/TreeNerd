@@ -24,9 +24,8 @@ function plantedDate(s) {
   const d = new Date(s);
   return !s || isNaN(d) || d.getUTCFullYear() < 1822 || d > new Date() ? null : d;
 }
-/** Whole years from a date to today. */
-const yearsSince = (d) => { const now = new Date(); let y = now.getUTCFullYear() - d.getUTCFullYear();
-  if (now.getUTCMonth() < d.getUTCMonth() || (now.getUTCMonth() === d.getUTCMonth() && now.getUTCDate() < d.getUTCDate())) y--; return y; };
+/** The age NParks gives every tree it already had when it began plotting ("29 or more" in 2026), from the build (meta.age_cap). */
+const ageCap = () => state.meta?.age_cap ?? null;
 
 const CATS = [
   { code: 1, key: "street", label: "Street trees" },
@@ -1015,8 +1014,11 @@ async function openTree(id, fly = true, keepContext = false) {
   const rows = [
     ["Girth", t.girth_m ? `${t.girth_m.toFixed(2)} m <span class="muted">(≈${Math.round((t.girth_m / Math.PI) * 100)} cm diameter)</span>${t.measure_flag ? " ⚠" : ""}` : t.girth_band ? esc(bandText(t.girth_band)) : null],
     ["Height", t.height_band ? `${esc(bandText(t.height_band))}${t.measure_flag ? " ⚠" : ""}` : null],
-    // Age only from a planting date: NParks' own "age" field isn't the tree's age (see docs/DECISIONS.md)
-    ["Planted", planted ? `${esc(fmtDate(planted))} <span class="muted">(${yearsSince(planted) === 1 ? "1 year" : `${yearsSince(planted)} years`} ago)</span>` : null],
+    // NParks' estimate, not a measurement; one worked out from an impossible planting date (625 from "1400") isn't shown
+    ["Age", t.age != null && t.age >= 0 && !(t.date_planted && !planted)
+      ? `${ageCap() != null && t.age === ageCap() && !planted ? `${ageCap()}+ years` : `~${Number(t.age)} year${Number(t.age) === 1 ? "" : "s"}`} <span class="muted">(NParks' estimate)</span>` : null],
+    // may be the day the tree was first recorded rather than planted, so it's said to be NParks' record
+    ["Planted", planted ? `${esc(fmtDate(planted))} <span class="muted">(NParks' record)</span>` : null],
     ["Carbon", t.carbon_kg ? `~${tonnes(t.carbon_kg)} <span class="muted">(estimate)</span>` : CARBON_SKIP[t.carbon_skip] ? `<span class="muted">Not estimated: ${CARBON_SKIP[t.carbon_skip]}</span>` : null],
     ["Land use", esc(t.land_use)],
     ["Tree ID", `${Number(t.id)}`],
@@ -1376,7 +1378,7 @@ $("#about").addEventListener("click", () => {
         <li><b>Tree Conservation Areas</b> are NParks' two gazetted areas (Central and Changi), with boundaries from NParks. ${esc(TCA_RULE)} The rule covers private land too, but most private trees aren't in NParks' records, so they aren't on this map. The site doesn't say whether a particular tree needs approval: NParks' records don't say at what height each girth was measured.</li>
         <li><b>The "Conservation" tree type</b> is NParks' own layer of "conservation trees". NParks doesn't publish what it covers; most of these trees are in nature parks and reserves. It isn't the same as the Tree Conservation Areas: most trees in those areas are street, park or Botanic Gardens trees.</li>
         <li><b>Heights</b> are published in 3 m bands.</li>
-        <li><b>Age</b> is shown only for trees with a planting date in NParks' records, counted from that date. NParks' records also have an age field, but it isn't a tree's age (many mature trees are listed as 0 or 29 years), so it isn't used. Planting dates before 1822 or in the future are errors and aren't shown.</li>
+        <li><b>Age</b> is NParks' estimate, not a measurement. ${ageCap() != null ? `NParks began plotting trees about ${ageCap()} years ago, so a tree it already had is listed as ${ageCap()}, shown here as "${ageCap()}+".` : "Trees NParks already had when it began plotting are all listed at the same age, so for them it means that age or more."} A planting date is as NParks records it, and may be the day the tree was recorded rather than planted. Dates before 1822 or in the future are errors, so they aren't shown, and neither are ages worked out from them.</li>
         <li><b>Names</b> are NParks'. Where NParks records "Tree", "Palm" or "Unknown" instead of a common name, the scientific name is shown; "Wild Species" (a tree whose species wasn't identified) is shown as "Species not identified", and a genus alone (such as "Vitex Species") as "Vitex sp.".</li>
         <li><b>Origin</b> comes from NParks. Where NParks has none, a species is marked non-native only if Kew records its whole native range outside Asia; otherwise it stays unknown rather than guessed.</li>
       </ul>

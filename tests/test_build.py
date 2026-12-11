@@ -5,7 +5,6 @@ import shapely
 
 from pipeline.build import (
     carbon_estimate, cell_of, clean_scientific, girth_band, norm_height, planting_date, q, road_join, title, to_svy21,
-    years_since,
 )
 
 
@@ -45,17 +44,14 @@ class CleaningTests(unittest.TestCase):
         self.assertEqual(title("GARDENS BY THE BAY"), "Gardens by the Bay")
         self.assertEqual(title("THE PINNACLE PARK"), "The Pinnacle Park")
 
-    def test_planting_date_and_age(self):
-        """NParks' AGE isn't used: the age is worked out from a planting date that can be true."""
+    def test_planting_date(self):
+        """Planting dates that can't be true are dropped (NParks has 1400, 1500, 1753 and one in the future)."""
         ms = lambda y, m=1, d=1: (np.datetime64(f"{y:04d}-{m:02d}-{d:02d}") - np.datetime64("1970-01-01")) / np.timedelta64(1, "ms")
         now = ms(2026, 12, 11) / 1000
         self.assertEqual(planting_date(ms(1942, 7, 1), now), "1942-07-01")
         self.assertEqual(planting_date(ms(1822, 7, 6), now), "1822-07-06")
         for bad in (ms(1400, 11, 6), ms(1753, 7, 10), ms(2027, 1, 1), None, ""):
             self.assertIsNone(planting_date(bad, now), bad)
-        self.assertEqual(years_since("1942-07-01", now), 84)
-        self.assertEqual(years_since("2025-12-12", now), 0)  # a year not yet complete
-        self.assertEqual(years_since("2025-12-11", now), 1)
 
     def test_sql_quote(self):
         self.assertEqual(q("O'Reilly"), "'O''Reilly'")

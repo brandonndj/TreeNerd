@@ -59,17 +59,15 @@ def consistency(db: sqlite3.Connection, meta: dict, search: list[dict]) -> list[
     check(cats == meta["category_counts"], f"category counts differ: {cats} vs {meta['category_counts']}")
     check(sum(cats.values()) == n, "category counts don't add up to the tree count")
     check(db.execute("SELECT count(*) FROM species").fetchone()[0] == meta["species_count"], "species count differs from summary")
-    # a tree's age is worked out from its planting date (NParks' own age field isn't one): no date, no age; and no
-    # planting date before 1822 or after the build. The age is whole years to the build date, so it may be one less.
+    # the age NParks gives every tree it already had when it began plotting (shown as "N+")
+    cap = meta.get("age_cap")
+    if cap is not None:
+        check(cap == one_value(db, "SELECT max(age) FROM trees WHERE date_planted IS NULL"),
+              f"age cap {cap} isn't the highest age of trees without a planting date")
+    # planting dates that can't be true (before 1822, Singapore's first botanic garden, or after the build) are dropped
     built = (meta.get("built_at") or "")[:10]
-    check(one_value(db, "SELECT count(*) FROM trees WHERE age IS NOT NULL AND date_planted IS NULL") == 0,
-          "trees with an age but no planting date")
     check(one_value(db, f"SELECT count(*) FROM trees WHERE date_planted < '1822' OR date_planted > '{built or '9999'}'") == 0,
           "planting dates before 1822 or after the build")
-    bad_age = one_value(db, f"""SELECT count(*) FROM trees WHERE date_planted IS NOT NULL AND (age IS NULL OR age NOT BETWEEN
-        CAST(strftime('%Y', '{built or 'now'}') AS INT) - CAST(strftime('%Y', date_planted) AS INT) - 1
-        AND CAST(strftime('%Y', '{built or 'now'}') AS INT) - CAST(strftime('%Y', date_planted) AS INT))""")
-    check(bad_age == 0, f"{bad_age} trees' age doesn't match their planting date")
     kinds = dict(db.execute("SELECT kind, count(*) FROM places GROUP BY 1").fetchall())
     check(kinds == meta["place_counts"], f"place counts differ: {kinds} vs {meta['place_counts']}")
 
