@@ -124,6 +124,17 @@ const map = new maplibregl.Map({
   },
 });
 map.touchZoomRotate.disableRotation();
+// Moves that keep a spot clear of the card pass `padding`, and MapLibre keeps it on the camera afterwards.
+// maxBounds then holds only the padded part of the view inside the basemap, so after a tree opened on a phone,
+// zooming out showed blank space past it under the card. Once a move ends, swap the padding for the same view
+// without it (centre = what's in the middle of the screen), so the whole screen stays inside the basemap again.
+const NO_PADDING = { top: 0, bottom: 0, left: 0, right: 0 };
+map.on("moveend", () => {
+  const p = map.getPadding();
+  if (!(p.top || p.bottom || p.left || p.right)) return;
+  const c = map.getCanvas();
+  map.jumpTo({ center: map.unproject([c.clientWidth / 2, c.clientHeight / 2]), padding: NO_PADDING });
+});
 // Map credits: an (i) button that opens a small card, one source per line. Replaces MapLibre's own
 // attribution strip, which wrapped mid-phrase on phones and tablets.
 // Each line is one link (the whole row is the tap target), so nothing small sits inside a sentence.

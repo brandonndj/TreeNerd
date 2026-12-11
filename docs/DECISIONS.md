@@ -145,6 +145,14 @@ still shows a dot per type and the number of trees on the map, so the colours ca
 can't be forgotten: switched-off types are hollow rings and the count reads "4 of 6 types". "Show all"
 appears only while something is off. Counts are the build's per-type counts.
 
+**Camera padding is dropped once a move ends (11 Dec 2026).** Moves that keep a spot clear of the card
+pass `padding`, and MapLibre (4.7.1) keeps it on the camera. `maxBounds` then holds only the padded part
+of the view inside the basemap, so after opening a card on iPhone you could zoom out and see blank space
+under the card. A `moveend` handler swaps the padding for the same view without it, centred on the middle
+of the screen. Nothing moves on screen, and the whole screen is held inside the basemap again. *Why not
+stop passing padding:* `fitBounds` needs it to fit a place above the card, and resetting it afterwards
+covers every move, including future ones.
+
 **Features hide until their data exists.** Trails and the per-resident rankings appear only once the
 live build has them. *Why:* code and data deploy separately, and an empty feature looks broken.
 

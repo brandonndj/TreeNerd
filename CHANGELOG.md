@@ -2,6 +2,14 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
+## 2026-12-11: Map stays on the map after opening a card
+
+### Fixed
+- On iPhone, after you opened a tree or place, you could zoom or drag the map out past the edge of the map of Singapore, leaving a blank grey area under the card. The map now stops at its edges again.
+
+### Internal
+- MapLibre keeps a move's `padding` on the camera, and `maxBounds` then only holds the padded part of the view in bounds. A `moveend` handler in `public/app.js` swaps the padding for the same view without it. Covered by a new iPhone test in `tests/e2e/ui.test.mjs`.
+
 ## 2026-11-26: Nature reserves, park paths, one Botanic Gardens
 
 ### Added

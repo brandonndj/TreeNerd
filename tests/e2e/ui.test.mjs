@@ -699,6 +699,41 @@ test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   await ctx.close();
 });
 
+test("iPhone: after a card opens, zooming and panning out stays inside the basemap (owner's report, 11 Dec 2026)", async () => {
+  // reach the map object, for this test only: app.js keeps it to itself
+  const expose = (ctx) => ctx.route(/\/app\.js(\?|$)/, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: `${await res.text()}\nwindow.__map = map;` });
+  });
+  for (const [path, title] of [["/?t=10687021", null], ["/?p=road/orchard-road", "Orchard Road"]]) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 15 Pro"], deviceScaleFactor: 1 }, B, expose);
+    if (title) await panelTitle(page, title); else await page.waitForSelector("#panel-body h2");
+    await page.waitForFunction(() => !window.__map.isMoving());
+    await page.waitForTimeout(300);
+    const sheetTop = (await page.locator("#panel").boundingBox()).y;
+    if (!title) { // the tree is in view above the card, where the card's opening move put it
+      const y = await page.evaluate(() => window.__map.project(window.__map.getSource("sel")._data.features[0].geometry.coordinates).y);
+      assert.ok(y > 60 && y < sheetTop, `tree at y=${Math.round(y)}, card starts at ${Math.round(sheetTop)}`);
+    }
+    // zoom right out, then push the map north, as far as it goes
+    await page.mouse.move(200, 100);
+    for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 800); await page.waitForTimeout(120); }
+    await page.waitForFunction(() => !window.__map.isMoving());
+    await page.evaluate(() => window.__map.panBy([0, 3000], { duration: 0 }));
+    const v = await page.evaluate(() => {
+      const m = window.__map, c = m.getCanvas(), w = c.clientWidth, h = c.clientHeight;
+      const corners = [[0, 0], [w, h]].map((p) => m.unproject(p));
+      return { west: corners[0].lng, north: corners[0].lat, east: corners[1].lng, south: corners[1].lat };
+    });
+    const [[w, s], [e, n]] = [[103.582, 1.15], [104.164, 1.4935]]; // BASEMAP_AREA in app.js
+    const eps = 1e-4;
+    assert.ok(v.south >= s - eps && v.north <= n + eps && v.west >= w - eps && v.east <= e + eps,
+      `${path}: the whole screen stays on the basemap ${JSON.stringify(v)}`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+});
+
 // ---- iPhone and iPad: the devices TreeNerd is mostly used on
 const IOS = [["iPhone portrait", "iPhone 15 Pro"], ["iPhone landscape", "iPhone 15 Pro landscape"],
   ["iPad Mini portrait", "iPad Mini"], ["iPad Pro 11 portrait", "iPad Pro 11"], ["iPad Pro 11 landscape", "iPad Pro 11 landscape"]];
