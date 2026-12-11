@@ -1,5 +1,5 @@
 /* TreeNerd front end: MapLibre + the Worker API. No build step. */
-import { speciesLabel, scientificSub } from "./names.js";
+import { speciesLabel, scientificSub, scientificParts, treeHeading } from "./names.js";
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = new Intl.NumberFormat("en-SG");
 /** Only allow https links from data into href attributes. */
@@ -761,6 +761,8 @@ function restoreFromUrl(hasView = INITIAL_VIEW) {
   if (t) openTree(Number(t), !hasView && !p && !s);
 }
 
+/** A scientific name in italics, except ranks ("var."), "sp.", the hybrid sign and cultivar names (botanical convention). */
+const sciHtml = (name) => `<span class="sci-name">${scientificParts(name).map((p) => p.italic ? `<i>${esc(p.text)}</i>` : esc(p.text)).join(" ")}</span>`;
 /** A page that couldn't be opened: say why in words, not the server's terse message. */
 const notFound = (e, missing) => e.status === 404 ? `<h2>Not found</h2><p class="muted">${esc(missing)}</p>`
   : `<h2>Couldn't load this</h2><p class="muted">${esc(e.message)}</p>`;
@@ -999,6 +1001,8 @@ async function openTree(id, fly = true, keepContext = false) {
   const cat = CATS.find((c) => c.key === t.category) || CATS.at(-1);
   const P = t.places || {};
   const planted = plantedDate(t.date_planted);
+  // the scientific name is the heading (NParks officers go by it; owner's choice, 11 Dec 2026), the common name under it
+  const heading = treeHeading(s.common, s.scientific);
   // Where the tree is: one tappable row per place (a full-width 44-point target), so the facts above stay compact
   const whereRow = (label, kind, slug, name, meta = "", id = "") => `<li><button data-kind="${kind}" data-slug="${esc(slug)}"${id ? ` id="${id}"` : ""}>
     <span class="w-k">${label}</span><span class="w-v">${esc(name)}${meta ? ` <span class="muted">· ${meta}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
@@ -1026,8 +1030,8 @@ async function openTree(id, fly = true, keepContext = false) {
   ].filter(([, v]) => v);
   openPanel(`
     ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || (state.species ? speciesLabel(state.species.common, state.species.scientific) : "list"))}</button>` : ""}
-    <div class="panel-head"><h2>${esc(speciesLabel(s.common, s.scientific))}</h2>
-    <p class="sub">${[scientificSub(s.common, s.scientific) ? `<span class="sci">${esc(scientificSub(s.common, s.scientific))}</span>` : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p></div>
+    <div class="panel-head"><h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
+    <p class="sub">${[heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p></div>
     <p><span class="chip"><span class="dot" style="background:${catColor(cat.key)}"></span>${cat.label}</span>
       ${s.native === 1 ? `<span class="chip">Native</span>` : s.native === 0 ? `<span class="chip" ${s.native_src ? 'title="From Kew\'s World Checklist: native range entirely outside Asia"' : ""}>Non-native${s.native_src ? " ·&nbsp;Kew" : ""}</span>` : ""}
       ${t.incorrect ? `<span class="chip" title="Reported as incorrect on Trees.sg">⚠ Reported</span>` : ""}</p>

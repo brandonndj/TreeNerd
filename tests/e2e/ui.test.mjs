@@ -131,7 +131,10 @@ test("back and forward step through what was opened", async () => {
 
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
-  await panelTitle(page, "Rain Tree");
+  // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)
+  await panelTitle(page, "Samanea saman");
+  assert.equal(await page.$$eval("#panel-body h2 i", (is) => is.map((i) => i.textContent).join(" ")), "Samanea saman");
+  assert.match(await page.textContent("#panel-body .panel-head .sub"), /^Rain Tree · Fabaceae/);
   const text = await page.textContent("#panel-body");
   assert.match(text, /4\.38 m/);
   assert.match(text, /Orchard Road/);
@@ -299,7 +302,7 @@ test("weather card: every reading names where it's from, lightning first, nothin
   await t.ctx.close();
 });
 
-test("tree page: name, scientific name and close button stay in view while scrolling; places are one tappable row each", async () => {
+test("tree page: scientific name, common name and close button stay in view while scrolling; places are one tappable row each", async () => {
   for (const device of ["iPhone 15 Pro", "iPad Mini"]) {
     const { ctx, page, errors } = await open("/?t=10687021", { ...devices[device], deviceScaleFactor: 1 });
     await page.waitForSelector(".where");
@@ -308,7 +311,7 @@ test("tree page: name, scientific name and close button stay in view while scrol
     const at = () => page.evaluate(() => {
       const p = document.querySelector("#panel").getBoundingClientRect(), x = document.querySelector("#close").getBoundingClientRect();
       const h = document.querySelector("#panel-body h2").getBoundingClientRect();
-      const sci = document.querySelector(".panel-head .sci").getBoundingClientRect();
+      const sci = document.querySelector(".panel-head .sub").getBoundingClientRect(); // the common name and family
       const under = document.elementFromPoint(sci.left + 4, (sci.top + sci.bottom) / 2);
       return { xIn: x.top >= p.top - 1 && x.bottom <= p.bottom, hIn: h.top >= p.top - 1 && h.top < p.top + 120,
         sciShown: sci.top >= h.bottom - 1 && sci.bottom < p.top + 170 && !!under?.closest(".panel-head"),

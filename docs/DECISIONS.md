@@ -138,6 +138,12 @@ a tree was plotted. *Why 1822:* it's the year of Singapore's first botanic garde
 older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the future. Both are
 dropped, along with the ages worked out from them (625 years).
 
+**A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
+scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
+it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
+convention has it (`scientificParts` in `public/names.js`). Species pages and lists still lead with the common name,
+which is what most visitors search for.
+
 **Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
 name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't
 identified, and "Genus Species" for a genus alone. Showing them as names made a "Tree" species the most common common

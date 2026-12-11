@@ -92,10 +92,10 @@ a { color: var(--accent); }
 #panel-body > h2:first-child { margin-top: -18px; padding-top: 14px; }
 .panel.scrolled h2 { box-shadow: 0 1px 0 var(--border); } /* a divider once content slides under it */
 /* tree pages pin the name and the scientific name together */
-.panel-head { position: sticky; top: -18px; z-index: 2; margin: 2px -18px 10px; padding: 6px 56px 8px 18px; background: var(--surface); }
+.panel-head { position: sticky; top: -18px; z-index: 2; margin: 2px -18px 6px; padding: 6px 56px 8px 18px; background: var(--surface); }
 #panel-body > .panel-head:first-child { margin-top: -18px; padding-top: 14px; }
 .panel-head h2 { position: static; margin: 0; padding: 0; box-shadow: none !important; background: none; }
-.panel-head .sub { margin: 2px 0 0; }
+.panel .panel-head .sub { margin: 2px 0 0; } /* beats .panel .sub's 12px gap below */
 .panel-head + p { margin-top: 2px; } /* the tree's chips sit just under its name */
 .panel.scrolled .panel-head { box-shadow: 0 1px 0 var(--border); }
 .panel h3 { margin: 22px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }

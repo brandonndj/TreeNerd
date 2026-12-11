@@ -17,6 +17,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 - Park names such as "Pulau Ubin and Chek Jawa" no longer capitalise "and" or "by". This takes effect after the next weekly data update.
 
 ### Changed
+- On a tree's card, the scientific name is now the title, as NParks officers use it, in italics as botanical names are written. The common name and family sit under it.
 - Road descriptions that only say where a road is (such as "a street that is located in the Central Region") are no longer shown.
 - A Tree Conservation Area's page no longer repeats NParks' region description under its name.
 - The gap between a tree's name and its tags is smaller.

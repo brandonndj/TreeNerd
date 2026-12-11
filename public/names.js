@@ -35,3 +35,27 @@ export function speciesLabel(common, scientific) {
 export function scientificSub(common, scientific) {
   return commonName(common) ? scientificName(scientific) || "" : "";
 }
+
+// In a scientific name, ranks ("var.", "subsp.", "f."), "sp.", the hybrid sign and cultivar names in quotes
+// aren't italicised (botanical convention): "Ficus benjamina 'Variegata'", "Antidesma cuspidatum var. cuspidatum".
+const ROMAN = new Set(["var.", "subsp.", "ssp.", "f.", "sp.", "spp.", "cv.", "×", "x"]);
+
+/** A scientific name in pieces, each marked whether it's italic. */
+export function scientificParts(name) {
+  const parts = [];
+  for (const m of String(name ?? "").trim().matchAll(/'[^']*'?|\S+/g)) {
+    const w = m[0];
+    parts.push({ text: w, italic: !(ROMAN.has(w) || w.startsWith("'")) });
+  }
+  return parts;
+}
+
+/**
+ * A tree card's heading: the scientific name (what NParks officers go by), with the common name under it.
+ * Without a scientific name, the common name (or "Species not identified") is the heading.
+ */
+export function treeHeading(common, scientific) {
+  const sci = scientificName(scientific);
+  return sci ? { title: sci, scientific: true, common: commonName(common) }
+    : { title: speciesLabel(common, scientific), scientific: false, common: null };
+}
