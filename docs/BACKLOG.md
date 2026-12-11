@@ -53,6 +53,17 @@ These are fetched every week and ignored; use them or stop fetching them (each c
 - **The fine for felling in a Tree Conservation Area** isn't stated: it couldn't be read from the Act
   (Singapore Statutes Online refuses automated reads). Confirm it by hand before adding it.
 
+## Review of 11 December 2026: noted, not changed
+
+- **Names that are wrong in NParks' data** are shown as NParks has them: one *Vitex* sp. is called "Wild Cinnamon"
+  (that's *Cinnamomum iners*), and "Copperleaf" is given to an unidentified "Wild Species". The site can't tell which
+  half of a record is wrong, so these would need reporting to NParks.
+- **Some common names are only in Chinese** (for example 阴香 for *Cinnamomum burmanni*), where NParks has no English
+  one. Shown as recorded.
+- **"Boardwalk or trail"** on park pages is NParks Tracks' own category; NParks doesn't split the two.
+- **"−0"** in the Recent changes summary when nothing was removed reads oddly, but it is accurate and keeps the
+  columns aligned.
+
 ## Outside services: what can break, and what guards it
 
 | Service | What can go wrong | Guard |
