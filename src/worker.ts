@@ -8,6 +8,7 @@
  */
 import { cleanQuery, parseOnemap, type OnemapHit } from "./geocode";
 import { PAGE_HEADERS, pageMeta, sitemap, withMeta } from "./pages";
+import { speciesLabel } from "../public/names.js";
 import { serveTiles } from "./tiles";
 import { type Check, type Level, type Report, ago, overall, renderStatus } from "./status";
 import { rebuildDue } from "./schedule";
@@ -378,14 +379,17 @@ async function apiNear(url: URL, env: Env) {
   const pois = poiRows === null ? null : poiRows
     .map((p): Row & { dist_m: number } => ({ ...p, dist_m: Math.round(haversine(lat, lng, p.lat as number, p.lng as number)) }))
     .filter((p) => p.dist_m <= r).sort((a, b) => a.dist_m - b.dist_m);
-  const species = new Map<string, number>();
+  // counted per species, not per name: NParks gives some different species the same common name (or "Tree")
+  const species = new Map<string, { name: string; n: number }>();
   for (const t of trees) {
-    const k = String(t.common ?? t.scientific ?? "Unknown");
-    species.set(k, (species.get(k) ?? 0) + 1);
+    const k = String(t.species_id ?? `${t.common}|${t.scientific}`);
+    const e = species.get(k) ?? { name: speciesLabel(t.common, t.scientific), n: 0 };
+    e.n++;
+    species.set(k, e);
   }
   return json({
     lat, lng, r, count: trees.length,
-    species: [...species].sort((a, b) => b[1] - a[1]).slice(0, 10).map(([name, n]) => ({ name, n })),
+    species: [...species.values()].sort((a, b) => b.n - a.n).slice(0, 10),
     trees: trees.slice(0, limit),
     pois,
   }, 200, 600);

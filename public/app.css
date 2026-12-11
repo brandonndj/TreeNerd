@@ -96,6 +96,7 @@ a { color: var(--accent); }
 #panel-body > .panel-head:first-child { margin-top: -18px; padding-top: 14px; }
 .panel-head h2 { position: static; margin: 0; padding: 0; box-shadow: none !important; background: none; }
 .panel-head .sub { margin: 2px 0 0; }
+.panel-head + p { margin-top: 2px; } /* the tree's chips sit just under its name */
 .panel.scrolled .panel-head { box-shadow: 0 1px 0 var(--border); }
 .panel h3 { margin: 22px 0 8px; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
 .panel .sub { color: var(--muted); margin: 0 0 12px; }

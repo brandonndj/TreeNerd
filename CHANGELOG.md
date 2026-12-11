@@ -2,6 +2,30 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
+## 2026-12-11: More accurate tree cards and clearer wording
+
+### Fixed
+- Tree cards no longer show an "Age" taken from NParks' age field, which isn't a tree's age: many mature trees were listed as 29 or even 0 years old. A tree's age is now shown only when NParks records when it was planted, worked out from that date, for example "Planted 1 Jul 1942 (84 years ago)". Planting dates that can't be right, such as the year 1400, are no longer shown.
+- Where NParks records "Tree", "Palm" or "Unknown" instead of a species' common name, the scientific name is shown instead. Trees whose species wasn't identified ("Wild Species") now say "Species not identified", and a genus alone reads "Vitex sp.".
+- The "Species here" list for trees near a spot counted different species that share a name as one. Each species is now counted on its own.
+- Weather times are shown in Singapore time on every device. Outside Singapore they used to show the device's own time.
+- A weather station 950–999 m away now reads "1.0 km away" instead of "1000 m away".
+- Girth and height ranges are written the same way everywhere, for example "1.0–1.5 m" and "over 1.5 m".
+- The date a tree's record was last updated now reads like other dates, for example "19 Feb 2026".
+- Recent changes list each tree's girth as "girth", and each update reads "7 Dec 2026 update · since 30 Nov 2026".
+- A place or species that isn't in the current data now explains why instead of only saying "not found".
+- Park names such as "Pulau Ubin and Chek Jawa" no longer capitalise "and" or "by". This takes effect after the next weekly data update.
+
+### Changed
+- Road descriptions that only say where a road is (such as "a street that is located in the Central Region") are no longer shown.
+- A Tree Conservation Area's page no longer repeats NParks' region description under its name.
+- The gap between a tree's name and its tags is smaller.
+- The About panel explains how ages and names are shown, and which trees have no carbon estimate.
+
+### Internal
+- `pipeline/build.py`: `age` is now whole years from `date_planted` (or null), and `date_planted` is null before 1822 or after the build. `pipeline/audit.py` checks both. `title()` keeps small words lowercase. The fixture's ages were cleared to match, since there is no local full build to regenerate it from.
+- `public/names.js` holds the name rules for the app and the Worker (`tsconfig` now allows JS). `/api/near` groups species by id.
+
 ## 2026-12-11: Map edges, card titles and the Tree types list
 
 ### Fixed

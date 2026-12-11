@@ -127,6 +127,27 @@ under 26 °C is the coolest 5%, 26-29 a typical night or morning, 29-31 a typica
 afternoon, 33 and up the hottest 2%. *Why:* a global scale would show almost every reading as hot.
 Recheck against a newer year if the colours start to feel wrong.
 
+**Ages come from planting dates, not NParks' age field (11 Dec 2026).** NParks' records have an AGE field, which
+the tree card used to show as "~N years". It isn't a tree's age. On 11 December 2026, 82,051 trees were exactly 29
+with no planting date, trees with trunks over 1.5 m round were 0, and a 41 cm Rain Tree was 3. NParks doesn't say
+what the field counts. Where a planting date exists (15,956 trees), the field matches it, so the age is now worked
+out from the date and left blank without one. *Why 1822:* it's the year of Singapore's first botanic garden, so no
+planting record can be older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the
+future. Both are dropped rather than shown. The audit checks every age against its date.
+
+**Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
+name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't
+identified, and "Genus Species" for a genus alone. Showing them as names made a "Tree" species the most common common
+name, and the trees-near-here card added different species together under it. The rule is in one file,
+`public/names.js`, used by the app and the Worker's link previews, so they can't disagree. The nearby card now counts
+by species, not by name. The CSV keeps NParks' text unchanged, because it's a copy of the records. Names that are
+real but wrong in NParks' data (one *Vitex* is called "Wild Cinnamon") aren't corrected: the site can't tell which
+half is wrong.
+
+**Dates and times are Singapore's (11 Dec 2026).** Weather times and dates used the device's time zone, so a
+reading taken at 9:08 am showed as "1:08 am" outside Singapore. They're always shown in Singapore time, where the
+trees and stations are.
+
 ## Design (iPhone and iPad first)
 
 **Colour-blind-safe colours.** Every set of colours that means something stays distinguishable with

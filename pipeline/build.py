@@ -109,6 +109,32 @@ def clean_scientific(s):
     return out + (f" {cv.group(0)}" if cv else "")
 
 
+EARLIEST_PLANTING = 1822  # Singapore's first botanic garden; NParks' earlier dates (1400, 1500, 1753) are errors
+
+
+def planting_date(ms, now=None):
+    """NParks' DatePlanted (epoch ms) as YYYY-MM-DD, or None when missing or impossible (before 1822, or in the future)."""
+    if ms in (None, ""):
+        return None
+    try:
+        t = time.gmtime(float(ms) / 1000)
+    except (ValueError, OverflowError, OSError):
+        return None
+    if t.tm_year < EARLIEST_PLANTING or float(ms) / 1000 > (time.time() if now is None else now):
+        return None
+    return time.strftime("%Y-%m-%d", t)
+
+
+def years_since(date, now=None):
+    """Whole years from a YYYY-MM-DD date to now (UTC)."""
+    y, m, d = (int(x) for x in date.split("-"))
+    n = time.gmtime(time.time() if now is None else now)
+    return n.tm_year - y - ((n.tm_mon, n.tm_mday) < (m, d))
+
+
+SMALL_WORDS = {"and", "of", "the", "by", "at", "in", "on", "to", "for"}  # "Gardens by the Bay", not "By The"
+
+
 def title(s):
     """'TAI KENG GARDENS PG' -> 'Tai Keng Gardens PG'; expand a few NParks abbreviations."""
     if not s:
@@ -124,6 +150,7 @@ def title(s):
         else:
             words.append(re.sub(r"(?<!')[a-z]+", lambda m: m.group(0).capitalize(), w.lower(), count=0)
                          if not w.islower() else w)
+    words = [w.lower() if i and w.lower() in SMALL_WORDS else w for i, w in enumerate(words)]
     out = " ".join(words)
     return re.sub(r"\((\w)", lambda m: "(" + m.group(1).upper(), out)
 
@@ -404,14 +431,16 @@ def main():
                             "common": names[0] if names else None, "aliases": names[1:], "family": None,
                             "growth_form": None, "native_distribution": None, "conservation_status": None,
                             "native": None, "ffw_url": None, "tree_count": 0}
-        dp = p.get("DatePlanted")
+        dp = planting_date(p.get("DatePlanted"))
         le = p.get("last_edited_date")
         trees.append({
             "id": tid, "lng": round(lng, 7), "lat": round(lat, 7), "species_id": sid,
             "girth_m": girth, "girth_band": girth_band(girth) if girth else (p.get("Girth") or None),
             "size": p.get("SIZE") or None, "height_band": hb, "height_m": hm,
-            "age": to_int(p.get("AGE")), "category": cat,
-            "date_planted": time.strftime("%Y-%m-%d", time.gmtime(dp / 1000)) if dp else None,
+            # NParks' AGE field isn't the tree's age (82,000 trees are all "29", big trunks are "0"), so the age is
+            # worked out from the planting date, and is blank without one (docs/DECISIONS.md)
+            "age": years_since(dp) if dp else None, "category": cat,
+            "date_planted": dp,
             "incorrect": 1 if p.get("incorrect") == 1 else 0,
             "last_edited": time.strftime("%Y-%m-%d", time.gmtime(le / 1000)) if le and le > 0 else None,
         })

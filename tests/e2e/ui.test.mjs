@@ -566,8 +566,13 @@ test("place pages: road story, residents, amenities and heritage", async () => {
   const { ctx, page, errors } = await open("/?p=road/orchard-road");
   await panelTitle(page, "Orchard Road");
   assert.match(await page.textContent("#panel-body .sub"), /乌节路/, "the road's name in another script is shown");
-  assert.match(await page.textContent("#panel-body"), /About this road[\s\S]*National Library Board/);
+  // a description that only says where the road is adds nothing, so it isn't shown (owner's review, 11 Dec 2026)
+  assert.doesNotMatch(await page.textContent("#panel-body"), /About this road|located in the Central Region/);
   await ctx.close();
+  const cl = await open("/?p=road/clemenceau-avenue");
+  await panelTitle(cl.page, "Clemenceau Avenue");
+  assert.match(await cl.page.textContent("#panel-body"), /About this road[\s\S]*Newton Circus[\s\S]*National Library Board/);
+  await cl.ctx.close();
   const area = await open("/?p=planning_area/newton");
   await panelTitle(area.page, "Newton");
   assert.match(await area.page.textContent("#panel-body"), /trees per 1,000 residents[\s\S]*2020 census/);
@@ -695,6 +700,53 @@ test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   const before = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
   await page.tap("#theme");
   assert.notEqual(await page.evaluate(() => getComputedStyle(document.body).backgroundColor), before);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+// A tree as the API returns it, with the quirks of NParks' records (owner's review, 11 Dec 2026)
+const TREE = (over = {}) => ({ id: 999001, lng: 103.8455, lat: 1.2994, girth_m: null, girth_band: "more than 1.5m", height_band: "9-12",
+  height_m: 12, age: 29, category: "street", date_planted: null, incorrect: 0, road_dist: 8.2, tca: null, nature_way: null,
+  land_use: "Road", ht_no: null, carbon_kg: null, carbon_skip: null, last_edited: "2026-02-19", measure_flag: 0,
+  species: { id: 4358, scientific: "Knema laurina", common: "Tree", family: "Myristicaceae", native: null, aliases: [] },
+  places: {}, ...over });
+const stubTree = (tree) => (c) => c.route("**/api/tree/999001", (r) => r.fulfill({ json: tree }));
+const cardRows = (page) => page.$$eval("#panel-body dl.kv dt", (dts) => Object.fromEntries(dts.map((dt) => [dt.textContent, dt.nextElementSibling.textContent.replace(/\s+/g, " ").trim()])));
+
+test("tree card: no age from NParks' age field, bands and dates written one way, placeholder names not shown", async () => {
+  const { ctx, page, errors } = await open("/?t=999001", undefined, B, stubTree(TREE()));
+  await page.waitForSelector("#panel-body dl.kv");
+  const rows = await cardRows(page);
+  assert.equal(rows.Age, undefined, "NParks' age field isn't a tree's age");
+  assert.equal(rows.Planted, undefined);
+  assert.equal(rows.Girth, "over 1.5 m");
+  assert.equal(rows.Height, "9–12 m");
+  assert.equal(rows["Record updated"], "19 Feb 2026");
+  assert.equal(await page.textContent("#panel-body h2"), "Knema laurina", "'Tree' is NParks' placeholder, not a name");
+  assert.equal((await page.textContent("#panel-body .panel-head .sub")).trim(), "Myristicaceae", "the scientific name isn't repeated");
+  assert.match(await page.textContent("#sp"), /^All Knema laurina trees$/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // a planting date gives the age; one that can't be true is dropped
+  for (const [date, want] of [["1942-07-01", /^1 Jul 1942 \(\d{2} years ago\)$/], ["1400-11-06", undefined]]) {
+    const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, girth_m: 1.3, girth_band: "1.0-1.5",
+      species: { id: 6437, scientific: "Wild Species", common: null, family: null, native: null, aliases: [] } })));
+    await t.page.waitForSelector("#panel-body dl.kv");
+    const r = await cardRows(t.page);
+    if (want) assert.match(r.Planted, want); else assert.equal(r.Planted, undefined, `${date} isn't a real planting date`);
+    assert.match(r.Girth, /^1\.30 m/);
+    assert.equal(await t.page.textContent("#panel-body h2"), "Species not identified");
+    await t.ctx.close();
+  }
+});
+
+test("weather times are Singapore's on a device set to another time zone; 950 m reads 1.0 km", async () => {
+  const wx = (c) => c.route("**/api/weather*", (r) => r.fulfill({ json: { reading: { celsius: 28.7, station: "Scotts Road", dist_m: 960,
+    at: "2026-12-11T09:08:00+08:00" }, heat: null, forecast: null, rain: null, lightning: null, uv: null, air: null } }));
+  const { ctx, page, errors } = await open("/?near=1.2994,103.8455,150", { viewport: { width: 1280, height: 800 }, timezoneId: "America/New_York" }, B, wx);
+  await page.waitForSelector("#weather:not([hidden]) .weather-where");
+  const where = (await page.textContent("#weather .weather-where")).replace(/\s+/g, " ").trim();
+  assert.match(where, /Scotts Road station 1\.0 km away · 9:08\s?am/i, where);
   assert.deepEqual(errors, []);
   await ctx.close();
 });
