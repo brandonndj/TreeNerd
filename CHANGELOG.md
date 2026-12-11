@@ -2,13 +2,14 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
-## 2026-12-11: Scientific names first in every list
+## 2026-12-11: Scientific names first in every list, and working bars
 
 ### Changed
 - Lists of species and trees now lead with the scientific name, in italics, with the common name after it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results still lead with the name you searched for.
 
 ### Fixed
 - The "Species here" list for trees near a spot could show NParks' placeholder "Tree" instead of a name. It now shows the scientific name.
+- The bars under each species in a list were always empty. They now fill in proportion to the number of trees, with the most common species filling its bar.
 
 ### Internal
 - `nameHtml()` in `public/app.js` renders every species name from `treeHeading()` in `public/names.js`. `/api/near` adds `common` and `scientific` to each species and keeps `name`, which the app still shows for older Workers. New test in `tests/e2e/ui.test.mjs`.

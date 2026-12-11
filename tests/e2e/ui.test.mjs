@@ -145,6 +145,12 @@ test("lists and species pages lead with the scientific name, like tree cards; ol
   }
   const bars = (await lead(".bars .bar")).map((r) => r.text);
   assert.ok(bars.some((t) => /^Lagerstroemia floribunda\s+Malayan Crape Myrtle/.test(t)), JSON.stringify(bars));
+  // each bar is filled in proportion to its count, the largest full (owner's report, 11 Dec 2026: the bars were empty)
+  const fills = await page.$$eval(".bars .bar", (rows) => rows.map((r) => ({
+    n: Number(r.querySelector(".n").textContent.split("·")[0].replace(/\D/g, "")),
+    w: r.querySelector(".fill").getBoundingClientRect().width / r.querySelector(".track").getBoundingClientRect().width })));
+  const most = Math.max(...fills.map((f) => f.n));
+  for (const f of fills) assert.ok(Math.abs(f.w - f.n / most) < 0.02, `bar for ${f.n} is ${Math.round(f.w * 100)}% full`);
   await ctx.close();
 
   ({ ctx, page, errors } = await open("/?near=1.2994,103.8455,250"));
