@@ -25,6 +25,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 
 ### Internal
 - `pipeline/build.py`: `date_planted` is null before 1822 or after the build, and so is an `age` worked out from such a date. The new `meta.age_cap` is the highest age of trees without a planting date. `pipeline/audit.py` checks both. `title()` keeps small words lowercase. The fixture's summary gained `age_cap` by hand, since there is no local full build to regenerate it from.
+- CI fixes: wrangler 4.158.0 → 4.173.1 for a new high-severity advisory in its `ws` dependency (GHSA-37g9-w4hg-h9qr; development and deploy tool only, nothing that runs on the site). The basemap-edge test zooms through the map instead of the mouse wheel, which mobile WebKit doesn't support.
 - `public/names.js` holds the name rules for the app and the Worker (`tsconfig` now allows JS). `/api/near` groups species by id.
 
 ## 2026-12-11: Map edges, card titles and the Tree types list

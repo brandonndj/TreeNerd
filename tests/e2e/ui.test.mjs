@@ -801,10 +801,9 @@ test("iPhone: after a card opens, zooming and panning out stays inside the basem
       const y = await page.evaluate(() => window.__map.project(window.__map.getSource("sel")._data.features[0].geometry.coordinates).y);
       assert.ok(y > 60 && y < sheetTop, `tree at y=${Math.round(y)}, card starts at ${Math.round(sheetTop)}`);
     }
-    // zoom right out, then push the map north, as far as it goes
-    await page.mouse.move(200, 100);
-    for (let i = 0; i < 10; i++) { await page.mouse.wheel(0, 800); await page.waitForTimeout(120); }
-    await page.waitForFunction(() => !window.__map.isMoving());
+    // zoom right out, then push the map north, as far as it goes (through the map: mobile WebKit has no mouse wheel,
+    // and the limits apply to every way of moving it)
+    await page.evaluate(() => window.__map.zoomTo(5, { duration: 0 }));
     await page.evaluate(() => window.__map.panBy([0, 3000], { duration: 0 }));
     const v = await page.evaluate(() => {
       const m = window.__map, c = m.getCanvas(), w = c.clientWidth, h = c.clientHeight;
