@@ -148,7 +148,8 @@ where NParks has one. The CSV keeps NParks' value.
 scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
 it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
 convention has it (`scientificParts` in `public/names.js`). Species pages, lists, "Species here" and the map's
-hover label now lead with it too, the common name after it in grey (owner's report, 11 Dec 2026: one card leading with
+hover label now lead with it too, the common name on a second line in grey (two lines, owner's choice 12 Dec 2026: on one line
+the common name wrapped at random points) (owner's report, 11 Dec 2026: one card leading with
 the scientific name and every list with the common name read as inconsistent). Search results still lead with the
 name the visitor typed a match for, which is usually the common name, with the scientific name under it.
 

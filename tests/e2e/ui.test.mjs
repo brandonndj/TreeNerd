@@ -132,8 +132,11 @@ test("back and forward step through what was opened", async () => {
 test("lists and species pages lead with the scientific name, like tree cards; older data still shows names", async () => {
   // owner's report, 11 Dec 2026: lists still led with common names, and "Species here" showed NParks' placeholder "Tree"
   const lead = (sel) => page.$$eval(sel, (rows) => rows.map((r) => {
-    const first = r.querySelector(":scope > span:first-child")?.firstElementChild;
-    return { sci: first?.matches(".sci-name") && !!first.querySelector("i"), text: r.textContent.trim() };
+    // two lines: the scientific name (italic), then the common name under it (owner's choice, 12 Dec 2026)
+    const names = r.querySelector(":scope > span:first-child .names"), [top, sub] = names ? names.children : [];
+    const sci = !!top?.firstElementChild?.matches(".sci-name") && !!top.querySelector("i");
+    const stacked = !sub || sub.getBoundingClientRect().top >= top.getBoundingClientRect().bottom - 1;
+    return { sci: sci && stacked, text: names ? [...names.children].map((c) => c.textContent.trim()).join(" | ") : r.textContent.trim() };
   }));
   let { ctx, page, errors } = await open("/?p=road/orchard-road");
   await panelTitle(page, "Orchard Road");
@@ -144,7 +147,7 @@ test("lists and species pages lead with the scientific name, like tree cards; ol
     assert.deepEqual(rows.filter((r) => !r.sci), [], `${sel}: rows not led by a scientific name`);
   }
   const bars = (await lead(".bars .bar")).map((r) => r.text);
-  assert.ok(bars.some((t) => /^Lagerstroemia floribunda\s+Malayan Crape Myrtle/.test(t)), JSON.stringify(bars));
+  assert.ok(bars.some((t) => /^Lagerstroemia floribunda \| Malayan Crape Myrtle$/.test(t)), JSON.stringify(bars));
   // each bar is filled in proportion to its count, the largest full (owner's report, 11 Dec 2026: the bars were empty)
   const fills = await page.$$eval(".bars .bar", (rows) => rows.map((r) => ({
     n: Number(r.querySelector(".n").textContent.split("·")[0].replace(/\D/g, "")),
@@ -157,7 +160,7 @@ test("lists and species pages lead with the scientific name, like tree cards; ol
   await page.waitForSelector(".bars .bar");
   const near = await lead(".bars .bar");
   assert.deepEqual(near.filter((r) => !r.sci), [], "Species here: rows not led by a scientific name");
-  assert.deepEqual(near.filter((r) => /^(Tree|Palm|Unknown)\b/.test(r.text)), [], "a placeholder shown as a name");
+  assert.deepEqual(near.filter((r) => /(^|\| )(Tree|Palm|Unknown)$/.test(r.text)), [], "a placeholder shown as a name");
   assert.deepEqual(errors, []);
   await ctx.close();
 
