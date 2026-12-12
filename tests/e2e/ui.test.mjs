@@ -738,6 +738,8 @@ test("wide screens can't zoom out past the basemap", async () => {
 test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   const { ctx, page, errors } = await open("/?p=road/orchard-road", { ...devices["iPhone 13"] });
   await panelTitle(page, "Orchard Road");
+  // the sheet slides to its height (a .22 s transition): measure once it's there, not partway (slow CI runners caught it at 62%)
+  await page.waitForFunction(() => !document.querySelector("#panel").getAnimations().some((a) => a.playState === "running"));
   const box = await page.locator("#panel").boundingBox();
   const vp = page.viewportSize();
   // a card opens at 70% of the screen (owner's choice, 25 Nov 2026): most of it shows, with a strip of map above
