@@ -282,15 +282,19 @@ test("from a species' card, a road with the most of it opens filtered to that sp
   assert.ok(order, "the filtered trees are listed above the place's figures");
   const names = await page.$$eval("#tree-list .sci-name", (ns) => [...new Set(ns.map((n) => n.textContent))]);
   assert.deepEqual(names, ["Samanea saman"]);
-  // the link keeps the filter
-  await page.reload();
-  await page.waitForSelector(".callout.filter");
-  await page.click("#ps-clear");
-  await page.waitForFunction(() => !document.querySelector(".callout.filter"));
-  assert.equal(param("ps"), null);
-  assert.equal((await page.textContent("#panel-body h3:has(+ #tree-list)")).trim(), "Largest trees");
   assert.deepEqual(errors, []);
+  // the link keeps the filter: opened afresh, as a shared link would be (a reload makes WebKit report the cancelled
+  // tile requests as errors)
+  const link = new URL(page.url());
   await ctx.close();
+  const shared = await open(link.pathname + link.search);
+  await shared.page.waitForSelector(".callout.filter");
+  await shared.page.click("#ps-clear");
+  await shared.page.waitForFunction(() => !document.querySelector(".callout.filter"));
+  assert.equal(shared.param("ps"), null);
+  assert.equal((await shared.page.textContent("#panel-body h3:has(+ #tree-list)")).trim(), "Largest trees");
+  assert.deepEqual(shared.errors, []);
+  await shared.ctx.close();
 });
 
 test("tree card: details, wood density note, share link", async () => {
