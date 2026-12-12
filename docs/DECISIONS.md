@@ -144,6 +144,12 @@ it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 
 trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
 where NParks has one. The CSV keeps NParks' value.
 
+**An open species' or place's trees stand out and take taps first (12 Dec 2026).** The owner's report: after a species
+search, the filter wasn't clear and its trees were hard to tap. Its trees are now drawn at 1.5 times their size (at
+least 2 px at zoom 11, 5 px at 14), on top, with a dark ring, and the rest fade to 6% opacity. A tap looks for the
+open species' or place's trees first, and only falls back to any tree if none is in reach, so a faded neighbour
+can't get in the way. This is drawing only: no data, Worker or cost change.
+
 **Long lines break between their parts (12 Dec 2026).** The owner's choice: no long single lines on cards and lists.
 Lines made of parts joined by " · " (a girth and a height, a common name and a family, a place and its distance) are
 built by `dots()` in `public/app.js`, which keeps each part whole, so a line that doesn't fit breaks between parts

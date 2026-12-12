@@ -199,18 +199,37 @@ function colorExpr() {
 function radiusExpr() {
   const g = ["coalesce", ["get", "g"], 40]; // girth in cm
   const touch = matchMedia("(pointer: coarse)").matches ? 1.3 : 1; // slightly bigger dots for fingers
+  // a species or place that's open: its trees are drawn larger (at least 3 px, 6 px from zoom 14) so they stand out
+  // and are easy to tap among the faded rest (owner's report, 12 Dec 2026)
+  const hl = state.highlight;
+  const pick = (base, min) => hl ? ["case", hl, ["max", min, ["*", 1.5, base]], base] : base;
   return ["interpolate", ["linear"], ["zoom"],
-    11, ["case", ["==", ["get", "c"], 6], 2.5, 0.8],
-    14, ["case", ["==", ["get", "c"], 6], 5, 2 * touch],
-    17, ["*", touch, ["+", 2.5, ["/", ["min", g, 400], 45]]],
-    20, ["*", touch, ["+", 6, ["/", ["min", g, 400], 14]]]];
+    11, pick(["case", ["==", ["get", "c"], 6], 2.5, 0.8], 2),
+    14, pick(["case", ["==", ["get", "c"], 6], 5, 2 * touch], 5),
+    17, pick(["*", touch, ["+", 2.5, ["/", ["min", g, 400], 45]]], 7),
+    20, pick(["*", touch, ["+", 6, ["/", ["min", g, 400], 14]]], 9)];
+}
+/** Dot outlines: a dark ring around the trees of an open species or place, so they read at a glance. */
+function strokeColorExpr() {
+  const plain = dark() ? "#0f1411" : "#ffffff";
+  return state.highlight ? ["case", state.highlight, css("--c-ink"), plain] : plain;
+}
+function strokeWidthExpr() {
+  const base = ["interpolate", ["linear"], ["zoom"], 14, 0, 16, 0.6, 18, 1.2];
+  return state.highlight ? ["interpolate", ["linear"], ["zoom"], 11, ["case", state.highlight, 0.8, 0], 14, ["case", state.highlight, 1.2, 0],
+    16, ["case", state.highlight, 1.5, 0.6], 18, ["case", state.highlight, 2, 1.2]] : base;
+}
+/** Drawing order: the open species' or place's trees on top, then smaller trunks over larger ones. */
+function sortKeyExpr() {
+  const bySize = ["-", 0, ["coalesce", ["get", "g"], 0]];
+  return state.highlight ? ["+", ["case", state.highlight, 100000, 0], bySize] : bySize;
 }
 function filterExpr() {
   return ["in", ["get", "c"], ["literal", [...state.cats]]];
 }
 function opacityExpr() {
   if (!state.highlight) return ["interpolate", ["linear"], ["zoom"], 11, 0.55, 15, 0.85];
-  return ["case", state.highlight, 0.95, 0.08];
+  return ["case", state.highlight, 1, 0.06];
 }
 
 map.on("load", async () => {
@@ -223,11 +242,10 @@ map.on("load", async () => {
   map.addSource("trees", { type: "vector", url: `${location.origin}/tiles/trees.json?v=${v}`, promoteId: "id" });
   map.addLayer({
     id: "trees", type: "circle", source: "trees", "source-layer": "trees", filter: filterExpr(),
-    layout: { "circle-sort-key": ["-", 0, ["coalesce", ["get", "g"], 0]] }, // smaller girth drawn on top
+    layout: { "circle-sort-key": sortKeyExpr() },
     paint: {
       "circle-color": colorExpr(), "circle-radius": radiusExpr(), "circle-opacity": opacityExpr(),
-      "circle-stroke-color": dark() ? "#0f1411" : "#ffffff",
-      "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 14, 0, 16, 0.6, 18, 1.2],
+      "circle-stroke-color": strokeColorExpr(), "circle-stroke-width": strokeWidthExpr(),
       "circle-stroke-opacity": opacityExpr(),
     },
   });
@@ -322,7 +340,7 @@ function refreshMapTheme() {
   map.setPaintProperty("inset-mask", "fill-color", seaColor());
   if (map.getLayer("trees")) {
     map.setPaintProperty("trees", "circle-color", colorExpr());
-    map.setPaintProperty("trees", "circle-stroke-color", dark() ? "#0f1411" : "#ffffff");
+    map.setPaintProperty("trees", "circle-stroke-color", strokeColorExpr());
     map.setPaintProperty("sel", "circle-stroke-color", css("--c-ink"));
     map.setPaintProperty("near", "line-color", css("--accent"));
     map.setPaintProperty("areas-fill", "fill-color", css("--c-ink"));
@@ -348,6 +366,10 @@ function setHighlight(expr) {
   if (!map.getLayer("trees")) return;
   map.setPaintProperty("trees", "circle-opacity", opacityExpr());
   map.setPaintProperty("trees", "circle-stroke-opacity", opacityExpr());
+  map.setPaintProperty("trees", "circle-radius", radiusExpr());
+  map.setPaintProperty("trees", "circle-stroke-color", strokeColorExpr());
+  map.setPaintProperty("trees", "circle-stroke-width", strokeWidthExpr());
+  map.setLayoutProperty("trees", "circle-sort-key", sortKeyExpr());
 }
 function selectPoint(lngLat) {
   map.getSource("sel")?.setData({ type: "FeatureCollection", features: lngLat ? [{ type: "Feature", geometry: { type: "Point", coordinates: lngLat }, properties: {} }] : [] });
@@ -404,7 +426,10 @@ const TIE_PX = 6;
 /** Trees under/near a screen point, nearest first (by distance to the tree's centre, not its size). */
 function treesAt(point) {
   const r = matchMedia("(pointer: coarse)").matches ? 16 : 8;
-  const feats = map.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: ["trees"] });
+  const box = [[point.x - r, point.y - r], [point.x + r, point.y + r]];
+  // with a species or place open, a tap goes to its trees, not the faded ones around them; elsewhere, any tree
+  let feats = state.highlight ? map.queryRenderedFeatures(box, { layers: ["trees"], filter: state.highlight }) : [];
+  if (!feats.length) feats = map.queryRenderedFeatures(box, { layers: ["trees"] });
   const byId = new Map();
   for (const f of feats) {
     const id = f.properties.id;

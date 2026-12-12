@@ -222,6 +222,46 @@ test("iPhone: every card and list keeps each piece of a line whole, breaking bet
   await phone.ctx.close();
 });
 
+test("a species search: its trees stand out on the map, and a tap goes to them, not the faded trees beside them", async () => {
+  // owner's report, 12 Dec 2026: the filter wasn't clear, and its trees were hard to tap
+  const expose = (ctx) => ctx.route(/\/app\.js(\?|$)/, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: `${await res.text()}\nwindow.__map = map;` });
+  });
+  const { ctx, page, errors } = await open("/?s=3106", undefined, B, expose);
+  await panelTitle(page, "Samanea saman");
+  await page.evaluate(() => window.__map.jumpTo({ center: [103.8443, 1.2998], zoom: 17.5, padding: { left: 0, right: 0, top: 0, bottom: 0 } }));
+  await page.waitForFunction(() => !window.__map.isMoving() && window.__map.areTilesLoaded() &&
+    window.__map.queryRenderedFeatures({ layers: ["trees"] }).length > 100);
+  await page.waitForTimeout(500); // the last tiles drawn
+  // a Rain Tree and another tree close to it: tap nearer the other one, within reach of both
+  const spot = await page.evaluate(() => {
+    const m = window.__map, fs = m.queryRenderedFeatures({ layers: ["trees"] });
+    const pt = (f) => m.project(f.geometry.coordinates);
+    const rains = fs.filter((f) => f.properties.s === 3106);
+    for (const rain of rains) {
+      const a = pt(rain);
+      // no other Rain Tree within reach, so the tap isn't ambiguous between two of them
+      if (rains.some((o) => o !== rain && o.properties.id !== rain.properties.id && Math.hypot(pt(o).x - a.x, pt(o).y - a.y) < 30)) continue;
+      for (const other of fs.filter((f) => f.properties.s !== 3106)) {
+        const b = pt(other), d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d > 4 && d < 12) return { x: b.x + (a.x - b.x) * 0.25, y: b.y + (a.y - b.y) * 0.25, rainId: rain.properties.id };
+      }
+    }
+    return null;
+  });
+  assert.ok(spot, "the fixture has a Rain Tree beside another tree");
+  // its trees are drawn larger than the rest, with a ring
+  const paint = await page.evaluate(() => JSON.stringify([window.__map.getPaintProperty("trees", "circle-radius"), window.__map.getPaintProperty("trees", "circle-stroke-color")]));
+  assert.match(paint, /"case",\["==",\["get","s"\],3106\]/);
+  const box = await page.locator("#map canvas").boundingBox();
+  await page.mouse.click(box.x + spot.x, box.y + spot.y);
+  await page.waitForFunction((id) => new URL(location.href).searchParams.get("t") === String(id), spot.rainId);
+  await panelTitle(page, "Samanea saman");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)
