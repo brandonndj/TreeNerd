@@ -262,6 +262,37 @@ test("a species search: its trees stand out on the map, and a tap goes to them, 
   await ctx.close();
 });
 
+test("from a species' card, a road with the most of it opens filtered to that species, with a way back to all trees", async () => {
+  // owner's report, 12 Dec 2026: the road opened as a general view instead of the species they were looking at
+  const { ctx, page, errors, param } = await open("/?s=3106");
+  await panelTitle(page, "Samanea saman");
+  const road = await page.textContent("#panel-body h3 + .list button[data-kind] span");
+  await page.click("#panel-body h3 + .list button[data-kind]");
+  await panelTitle(page, road.trim());
+  await page.waitForSelector(".callout.filter");
+  assert.equal(param("ps"), "3106");
+  assert.match(await page.textContent(".callout.filter .filter-what"), /^Samanea saman\s*Rain Tree$/);
+  assert.match(await page.textContent("#ps-count"), /^[\d,]+ of [\d,]+ trees here$/);
+  // that species' trees come first, before the place's general figures
+  await page.waitForSelector("#tree-list li");
+  const order = await page.evaluate(() => {
+    const list = document.querySelector("#tree-list"), stats = document.querySelector("#panel-body .stats");
+    return !!(list.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.ok(order, "the filtered trees are listed above the place's figures");
+  const names = await page.$$eval("#tree-list .sci-name", (ns) => [...new Set(ns.map((n) => n.textContent))]);
+  assert.deepEqual(names, ["Samanea saman"]);
+  // the link keeps the filter
+  await page.reload();
+  await page.waitForSelector(".callout.filter");
+  await page.click("#ps-clear");
+  await page.waitForFunction(() => !document.querySelector(".callout.filter"));
+  assert.equal(param("ps"), null);
+  assert.equal((await page.textContent("#panel-body h3:has(+ #tree-list)")).trim(), "Largest trees");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)
@@ -959,7 +990,7 @@ test("iPhone: after a card opens, zooming and panning out stays inside the basem
 // ---- iPhone and iPad: the devices TreeNerd is mostly used on
 const IOS = [["iPhone portrait", "iPhone 15 Pro"], ["iPhone landscape", "iPhone 15 Pro landscape"],
   ["iPad Mini portrait", "iPad Mini"], ["iPad Pro 11 portrait", "iPad Pro 11"], ["iPad Pro 11 landscape", "iPad Pro 11 landscape"]];
-const IOS_VIEWS = ["/", "/?p=road/orchard-road", "/?t=10687021", "/?top=road:trees", "/?top=changes",
+const IOS_VIEWS = ["/", "/?p=road/orchard-road", "/?p=road/orchard-road&ps=3106", /* a place filtered to one species */ "/?t=10687021", "/?top=road:trees", "/?top=changes",
   "/?p=trail/central-cycling-paths", "/?p=subzone/ntsz06", "/?near=1.2994,103.8455,250", "/?top=planning_area:per_resident",
   "/?c=2,3", // a tree-type filter on: the "Show all" button and the filtered header
   "/?p=tca/central-tree-conservation-area", "/?tca=1", // a Tree Conservation Area page; the areas switch on

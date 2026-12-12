@@ -755,7 +755,7 @@ addEventListener("resize", () => isPhone() && !panel.hidden && setSheet(state.sh
  */
 function setUrl(params) {
   const u = new URL(location.href);
-  for (const k of ["p", "s", "t", "q", "near", "n", "top"]) u.searchParams.delete(k);
+  for (const k of ["p", "ps", "s", "t", "q", "near", "n", "top"]) u.searchParams.delete(k);
   for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
   if (u.search === location.search) history.replaceState(null, "", u);
   else history.pushState(null, "", u);
@@ -782,7 +782,7 @@ function restoreFromUrl(hasView = INITIAL_VIEW) {
   }
   const query = (u.searchParams.get("q") || "").slice(0, 100);
   if (query && !p && !s && !t) { q.value = query; $("#clear").hidden = false; runSearch(); return; }
-  if (p) { const [kind, ...slug] = p.split("/"); openPlace(kind, slug.join("/"), null, !hasView); }
+  if (p) { const [kind, ...slug] = p.split("/"), ps = Number(u.searchParams.get("ps")); openPlace(kind, slug.join("/"), null, !hasView, ps > 0 ? ps : null); }
   else if (s) openSpecies(s, !hasView);
   if (t) openTree(Number(t), !hasView && !p && !s);
 }
@@ -844,15 +844,16 @@ let navSeq = 0;
 const storyText = (t) => (t && !/^[^.]*\b(?:a|an) (?:street|road)\b[^.]*\blocated in the \w+(?:-\w+)? Region\.?$/i.test(t.trim()) ? t : "");
 
 // ---- place (road / park / area …)
-async function openPlace(kind, slug, bbox, fly = true) {
+/** A place's page; with `speciesId`, filtered to that species (from a species card's "Roads with the most"). */
+async function openPlace(kind, slug, bbox, fly = true, speciesId = null) {
   const seq = ++navSeq;
   openPanel(`<p class="muted">Loading…</p>`, { sheet: "half" });
   let d;
   try { d = await api(`/api/place/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`); }
   catch (e) { return seq === navSeq && openPanel(notFound(e, "This place isn't in the current data. It may have been renamed or merged with another in an update: try searching for it.")); }
   if (seq !== navSeq) return;
-  state.place = d; state.species = null; state.placeSpecies = null;
-  setUrl({ p: `${kind}/${d.slug || slug}` }); // an old section link shows the park's own address
+  state.place = d; state.species = null; state.placeSpecies = d.trees_listed === false ? null : speciesId;
+  setUrl({ p: `${kind}/${d.slug || slug}`, ps: state.placeSpecies }); // an old section link shows the park's own address
   if (fly) fitBbox(d.bbox || bbox, kind === "road" ? 18 : 17);
   popup?.remove();
   showTrail(kind === "trail" ? d.slug : null);
@@ -862,7 +863,7 @@ async function openPlace(kind, slug, bbox, fly = true) {
   // a park that is a gazetted nature reserve shows the reserve's legal boundary (matched by name)
   reserveFocus = kind === "park" && d.extra?.nature_reserve ? slugify(d.name) : null;
   showReserves();
-  await highlightPlace(d);
+  await highlightPlace(d, state.placeSpecies);
   if (seq === navSeq) renderPlace(d);
 }
 async function highlightPlace(d, speciesId) {
@@ -906,9 +907,27 @@ function renderPlace(d) {
   const extra = d.extra || {};
   const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region, ...(d.alt || [])].filter(Boolean).map(esc);
   const species = d.top_species.map((s) => ({ id: s.id, n: s.n, html: nameHtml(s.common, s.scientific) }));
+  const fs = state.placeSpecies;
+  setUrl({ p: `${d.kind}/${d.slug}`, ps: fs });
+  // filtered to one species: say so first, with that species' trees, and a way back to all of them
+  const fsRow = fs ? d.top_species.find((x) => x.id === fs) : null, fsDict = fs ? state.speciesDict[fs] : null;
+  const fsName = fs ? { common: fsRow ? fsRow.common : fsDict?.n, scientific: fsRow ? fsRow.scientific : fsDict?.sci } : null;
+  const treeSection = `
+    <h3>${fs ? "These trees, largest first" : "Largest trees"}</h3>
+    <ul class="list" id="tree-list"></ul>
+    <div class="actions">
+      <button class="btn" id="more">Show more</button>
+      <a class="btn" href="/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/trees.csv${fs ? `?species=${fs}` : ""}" download>⬇ CSV</a>
+    </div>`;
   openPanel(`
     <h2>${esc(d.name)}</h2>
     <p class="sub">${dots(sub)}</p>
+    ${fs ? `<div class="callout filter">
+      <p class="muted">Showing only</p>
+      <p class="filter-what">${nameHtml(fsName.common, fsName.scientific)}</p>
+      <p class="muted" id="ps-count">${fsRow ? `${fmt.format(fsRow.n)} of ${fmt.format(d.tree_count)} trees here` : ""}</p>
+      <button class="btn" id="ps-clear">Show all trees here</button>
+    </div>${treeSection}<h3>All trees here</h3>` : ""}
     <div class="stats">
       ${statTile(fmt.format(d.tree_count), d.kind === "trail" ? `trees within ${M("trail_max_m")} m` : "trees")}
       ${statTile(fmt.format(d.species_count), "species")}
@@ -933,15 +952,20 @@ function renderPlace(d) {
     <h3>Origin</h3>${originStack(native, d.tree_count)}
     <h3>Top species <span class="muted" style="text-transform:none;letter-spacing:0">· tap to filter</span></h3>
     <div id="place-species">${barList(species, d.tree_count, { onclick: true, active: state.placeSpecies })}</div>
-    <h3>Largest trees</h3>
-    <ul class="list" id="tree-list"></ul>
+    ${fs ? "" : treeSection}
     ${poiSection(d.pois, d.kind === "park" ? "In this park" : "Places here")}
     ${changesSection(d.changes)}
-    <div class="actions">
-      <button class="btn" id="more">Show more</button>
-      <a class="btn" href="/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/trees.csv${state.placeSpecies ? `?species=${state.placeSpecies}` : ""}" download>⬇ CSV</a>
-      <button class="btn" id="share">🔗 Share</button>
-    </div>`);
+    <div class="actions"><button class="btn" id="share">🔗 Share</button></div>`);
+  $("#ps-clear")?.addEventListener("click", async () => {
+    state.placeSpecies = null;
+    await highlightPlace(d, null);
+    renderPlace(d);
+  });
+  // a species outside the top ten: count its trees here from the place's own list
+  if (fs && !fsRow) api(`/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/ids?species=${fs}`).then(({ ids }) => {
+    const el = $("#ps-count");
+    if (el && state.place === d && state.placeSpecies === fs) el.textContent = `${fmt.format(ids.length)} of ${fmt.format(d.tree_count)} trees here`;
+  }).catch(() => {});
   $("#place-species").querySelectorAll("button.bar").forEach((b) => b.addEventListener("click", async () => {
     const id = species[Number(b.dataset.i)].id;
     state.placeSpecies = state.placeSpecies === id ? null : id;
@@ -1015,11 +1039,8 @@ async function openSpecies(id, fly = true) {
     ${s.top_parks?.length ? `<h3>Parks with the most</h3>${placeRows(s.top_parks)}` : ""}
     ${s.top_planning_areas?.length ? `<h3>Areas with the most</h3>${placeRows(s.top_planning_areas)}` : ""}`);
   $("#share").addEventListener("click", share);
-  body.querySelectorAll("button[data-kind]").forEach((b) => b.addEventListener("click", async () => {
-    await openPlace(b.dataset.kind, b.dataset.slug);
-    const i = state.place?.top_species.findIndex((x) => x.id === s.id);
-    if (state.place && i >= 0) { state.placeSpecies = s.id; await highlightPlace(state.place, s.id); renderPlace(state.place); }
-  }));
+  // a road, park or area with the most of this species opens filtered to it (owner's report, 12 Dec 2026)
+  body.querySelectorAll("button[data-kind]").forEach((b) => b.addEventListener("click", () => openPlace(b.dataset.kind, b.dataset.slug, null, true, s.id)));
 }
 
 // Why a tree has no carbon estimate (the model only covers ordinary trunks).

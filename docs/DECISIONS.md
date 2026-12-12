@@ -144,6 +144,12 @@ it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 
 trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
 where NParks has one. The CSV keeps NParks' value.
 
+**A place opened from a species' card is filtered to that species (12 Dec 2026).** The owner's report: "Roads with the
+most" opened a general view of the road. It now opens filtered, as tapping a species under "Top species" already did,
+and says so in a box at the top with the count and a "Show all trees here" button. The filter is in the link as `ps`,
+so a shared link shows the same view. A species outside the place's top ten is counted from the place's own tree list
+(`/ids?species=`): a read, not a write, so it doesn't add to the database bill.
+
 **An open species' or place's trees stand out and take taps first (12 Dec 2026).** The owner's report: after a species
 search, the filter wasn't clear and its trees were hard to tap. Its trees are now drawn at 1.5 times their size (at
 least 2 px at zoom 11, 5 px at 14), on top, with a dark ring, and the rest fade to 6% opacity. A tap looks for the

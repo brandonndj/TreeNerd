@@ -12,6 +12,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 
 ### Fixed
 - After you search for a species or open a place, its trees now stand out on the map: they're drawn larger, on top, with a dark ring, and the other trees fade further. Tapping goes to that species' trees instead of a faded tree beside them.
+- On a species' page, opening one of the roads, parks or areas with the most of it now shows that road filtered to the species. A box at the top says what's shown and how many of the road's trees it is, lists those trees largest first, and has a button to show all trees there. The filter is kept in the link you share.
 - The "Species here" list for trees near a spot could show NParks' placeholder "Tree" instead of a name. It now shows the scientific name.
 - The bars under each species in a list were always empty. They now fill in proportion to the number of trees, with the most common species filling its bar.
 
