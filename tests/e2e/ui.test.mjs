@@ -297,6 +297,59 @@ test("from a species' card, a road with the most of it opens filtered to that sp
   await shared.ctx.close();
 });
 
+test("first visit: a one-line tip, clear of the map's buttons, gone for good once closed or once a tree is opened", async () => {
+  // owner's choice, 12 Dec 2026
+  const { ctx, page, errors } = await open("/", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await page.waitForSelector("#hint");
+  assert.match(await page.textContent("#hint"), /^\s*Tap a tree for its details\. Press and hold the map to list the trees there\./);
+  const fit = await page.evaluate(() => {
+    const h = document.querySelector("#hint").getBoundingClientRect(), x = document.querySelector("#hint-close").getBoundingClientRect();
+    const credits = document.querySelector(".credits")?.getBoundingClientRect();
+    const hits = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { inside: h.left >= 0 && h.right <= innerWidth && h.bottom <= innerHeight, x: [x.width, x.height], credits: !!credits, overCredits: hits(h, credits) };
+  });
+  assert.ok(fit.inside && fit.credits && !fit.overCredits, JSON.stringify(fit));
+  assert.ok(fit.x[0] >= 44 && fit.x[1] >= 44, `close button ${fit.x}`);
+  await page.tap("#hint-close");
+  assert.equal(await page.$("#hint"), null);
+  const again = await ctx.newPage(); // same browser, next visit
+  await again.goto(`${B}/`);
+  await again.waitForSelector("#legend-items label", { state: "attached" });
+  await again.waitForTimeout(500);
+  assert.equal(await again.$("#hint"), null, "shown again after being closed");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // on a computer it says click and right-click; opening a tree retires it, and a card hides it meanwhile
+  const pc = await open("/");
+  await pc.page.waitForSelector("#hint");
+  assert.match(await pc.page.textContent("#hint"), /Click a tree for its details\. Right-click the map/);
+  await pc.page.evaluate(() => history.pushState(null, "", "/?t=10687021"));
+  await pc.page.evaluate(() => dispatchEvent(new PopStateEvent("popstate")));
+  await panelTitle(pc.page, "Samanea saman");
+  assert.equal(await pc.page.$("#hint"), null);
+  assert.equal(await pc.page.evaluate(() => localStorage.getItem("treenerd-hint-seen")), "1");
+  assert.deepEqual(pc.errors, []);
+  await pc.ctx.close();
+});
+
+test("iPhone: moving the map by hand lowers the card to its title; the app's own moves don't", async () => {
+  // owner's request, 12 Dec 2026
+  const { ctx, page, errors } = await open("/?p=road/orchard-road", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await panelTitle(page, "Orchard Road");
+  await page.waitForFunction(() => !document.querySelector("#panel").getAnimations().some((a) => a.playState === "running"));
+  const tall = (await page.locator("#panel").boundingBox()).height;
+  assert.ok(tall > 400, `card opens at ${tall}`);
+  // a drag on the strip of map above the card
+  await page.mouse.move(200, 160);
+  await page.mouse.down();
+  await page.mouse.move(240, 200, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction((h) => document.querySelector("#panel").getBoundingClientRect().height < h / 2, tall);
+  await panelTitle(page, "Orchard Road"); // still open, at its title
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)

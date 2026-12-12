@@ -258,6 +258,13 @@ details.changes summary { cursor: pointer; color: var(--accent); padding: 8px 0;
 .toast { position: fixed; z-index: 7; left: 50%; bottom: calc(24px + var(--safe-b)); transform: translateX(-50%);
   background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 999px; font-size: 14px; max-width: 90vw; text-align: center; }
 
+/* first-visit tip: along the bottom, clear of the map credits button in the corner */
+.hint { position: fixed; z-index: 4; left: max(12px, var(--safe-l)); right: calc(max(12px, var(--safe-r)) + 56px);
+  bottom: calc(12px + var(--safe-b)); margin: 0 auto; max-width: 460px; display: flex; align-items: center; gap: 4px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); box-shadow: var(--shadow);
+  padding: 4px 4px 4px 14px; font-size: 14px; }
+.hint span { flex: 1; }
+
 /* ---------- map controls ---------- */
 .maplibregl-ctrl-group { background: var(--surface); }
 .maplibregl-ctrl-group button { width: 36px; height: 36px; }

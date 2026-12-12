@@ -144,6 +144,12 @@ it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 
 trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
 where NParks has one. The CSV keeps NParks' value.
 
+**First-visit tip, and the iPhone card lowers when the map is moved (12 Dec 2026).** Both the owner's choice. The tip
+is remembered in the browser's own storage (`treenerd-hint-seen`): a per-visitor convenience, so nothing is stored on
+the server, and in a private window it may show again. It goes for good on closing it, opening a tree, or a press and
+hold / right-click, and steps aside while a card is open. The card lowers only for a person's drag, pinch or rotate
+(MapLibre's `originalEvent`), never for the app's own moves to a place, which would otherwise hide what was just opened.
+
 **The Tree types panel keeps one row per type (12 Dec 2026).** The owner found its rows spaced out on iPhone. Each
 row is 44 points tall, the smallest comfortable touch target, so the rows can't get shorter. A two-column layout
 (two types per row, counts under names) would have made the panel about a fifth shorter; the owner chose to keep one

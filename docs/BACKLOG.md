@@ -11,8 +11,6 @@ built. Figures are dated.
 - **iPad text is small** (12-13 px for figures and labels in the panel). Raise it a step on tablets;
   consider a slightly wider panel in landscape.
 - **Laptop:** a "/" shortcut to jump to search; use the width (wider panel, stat tiles in one row).
-- **First visit:** nothing says you can tap a tree or press and hold the map. A one-line hint that goes
-  away after first use.
 
 ## Data we already download but don't use (25 Nov 2026)
 

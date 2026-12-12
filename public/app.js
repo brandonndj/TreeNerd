@@ -281,7 +281,35 @@ map.on("load", async () => {
   fetch(`/data/species.json?v=${v}`).then((r) => r.ok && r.json()).then((d) => d && (state.speciesDict = d));
   wireMapEvents();
   restoreFromUrl();
+  showHint();
 });
+
+// ---- first visit: one line on how to use the map (owner's choice, 12 Dec 2026). It goes for good once a tree is
+// opened, the map is pressed and held (or right-clicked), or it's closed; it steps aside while a card is open.
+const HINT_KEY = "treenerd-hint-seen";
+function hintSeen() { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } }
+function hideHint(forGood = true) {
+  $("#hint")?.remove();
+  if (forGood) try { localStorage.setItem(HINT_KEY, "1"); } catch { /* private mode: it shows again next visit */ }
+}
+function showHint() {
+  if (hintSeen() || !panel.hidden || $("#hint")) return;
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const el = document.createElement("div");
+  el.id = "hint"; el.className = "hint"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${touch ? "Tap a tree for its details. Press and hold the map to list the trees there."
+    : "Click a tree for its details. Right-click the map to list the trees there."}</span>
+    <button class="icon-btn" id="hint-close" aria-label="Close tip">✕</button>`;
+  document.body.append(el);
+  $("#hint-close").addEventListener("click", () => hideHint());
+}
+
+// iPhone: moving the map by hand lowers the card to its title, so the map can be seen (owner's request, 12 Dec 2026).
+// Only a person's drag, pinch or rotate does this (originalEvent), not the app's own moves to a place.
+function lowerSheet(e) {
+  if (e.originalEvent && isPhone() && !panel.hidden && state.sheet !== "peek") setSheet("peek");
+}
+for (const ev of ["dragstart", "zoomstart", "rotatestart", "pitchstart"]) map.on(ev, lowerSheet);
 
 // ---- overlays: a trail's line and points of interest
 function poiPaint() {
@@ -695,6 +723,7 @@ function setSheet(mode) {
 panel.addEventListener("scroll", () => panel.classList.toggle("scrolled", panel.scrollTop > 4), { passive: true });
 function openPanel(html, { sheet } = {}) {
   const wasHidden = panel.hidden;
+  hideHint(false);
   body.innerHTML = html; panel.hidden = false; panel.scrollTop = 0; panel.classList.remove("scrolled");
   document.body.classList.add("panel-open");
   if (isPhone() && (wasHidden || sheet || state.sheet === "peek")) setSheet(sheet || "half");
@@ -1052,6 +1081,7 @@ const CARBON_SKIP = {
 
 // ---- tree
 async function openTree(id, fly = true, keepContext = false) {
+  hideHint();
   let t;
   const seq = ++navSeq;
   // on a slow connection, say so instead of leaving the tap looking ignored
@@ -1133,7 +1163,7 @@ $("#near").addEventListener("click", () => {
     () => toast("Couldn't get your location. Check location permission for this site."),
     { enableHighAccuracy: true, timeout: 10000 });
 });
-map.on("contextmenu", (e) => nearby(e.lngLat.lat, e.lngLat.lng)); // right-click (desktop): trees here
+map.on("contextmenu", (e) => { hideHint(); nearby(e.lngLat.lat, e.lngLat.lng); }); // right-click (desktop): trees here
 // Touch screens have no right-click (and iOS sends no contextmenu): press and hold does the same.
 let hold = null, heldAt = 0;
 const cancelHold = () => { clearTimeout(hold?.timer); hold = null; };
@@ -1141,7 +1171,7 @@ map.on("touchstart", (e) => {
   cancelHold();
   if (e.originalEvent.touches.length !== 1) return;
   const { lngLat, point } = e;
-  hold = { point, timer: setTimeout(() => { hold = null; heldAt = Date.now(); nearby(lngLat.lat, lngLat.lng); }, 600) };
+  hold = { point, timer: setTimeout(() => { hold = null; heldAt = Date.now(); hideHint(); nearby(lngLat.lat, lngLat.lng); }, 600) };
 });
 map.on("touchmove", (e) => { if (hold && Math.hypot(e.point.x - hold.point.x, e.point.y - hold.point.y) > 10) cancelHold(); });
 map.on("touchend", cancelHold);

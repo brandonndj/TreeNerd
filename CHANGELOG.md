@@ -5,6 +5,8 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 ## 2026-12-12: Scientific names first, clearer species search, working bars, no age 0
 
 ### Changed
+- On iPhone, moving the map by hand (dragging, pinching or turning it) lowers the open card to its title, so you can see the map. Swipe the card up to bring it back.
+- A first-time visitor sees a one-line tip at the bottom: tap a tree for its details, or press and hold the map to list the trees there. On a computer it says click and right-click. It goes away for good once you close it, open a tree, or press and hold the map.
 - Lists of species and trees, and search results, now lead with the scientific name, in italics, with the common name on the line under it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results name species the same way.
 - Long lines on cards and lists now break onto a second line between their parts, never in the middle of one. For example, "6.9 m girth" and "15–18 m tall" move to separate lines instead of a distance splitting into "231" and "m". Heritage sites and hawker centres show their type on a second line.
 - On phones, search results now span the screen width, so long scientific names fit instead of being cut short.
