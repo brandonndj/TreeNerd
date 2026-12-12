@@ -144,6 +144,11 @@ it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 
 trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
 where NParks has one. The CSV keeps NParks' value.
 
+**The Tree types panel keeps one row per type (12 Dec 2026).** The owner found its rows spaced out on iPhone. Each
+row is 44 points tall, the smallest comfortable touch target, so the rows can't get shorter. A two-column layout
+(two types per row, counts under names) would have made the panel about a fifth shorter; the owner chose to keep one
+row per type, with names on one line and counts in one column.
+
 **A place opened from a species' card is filtered to that species (12 Dec 2026).** The owner's report: "Roads with the
 most" opened a general view of the road. It now opens filtered, as tapping a species under "Top species" already did,
 and says so in a box at the top with the count and a "Show all trees here" button. The filter is in the link as `ps`,
