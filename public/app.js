@@ -1,5 +1,5 @@
 /* TreeNerd front end: MapLibre + the Worker API. No build step. */
-import { speciesLabel, scientificSub, scientificParts, treeHeading } from "./names.js";
+import { scientificParts, treeHeading } from "./names.js";
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = new Intl.NumberFormat("en-SG");
 /** Only allow https links from data into href attributes. */
@@ -425,7 +425,7 @@ function showTreesHere(trees) {
     <ul class="list">${trees.map((t) => {
       const sp = state.speciesDict[t.s];
       return `<li><button data-id="${Number(t.id)}"><span>${nameHtml(sp?.n, sp?.sci)}</span>
-        <span class="meta">${[t.g ? `${(t.g / 100).toFixed(1)} m girth` : "", t.h ? `≤${Number(t.h)} m tall` : "", `#${Number(t.id)}`].filter(Boolean).join(" · ")}</span></button></li>`;
+        <span class="meta">${dots([t.g ? `${(t.g / 100).toFixed(1)} m girth` : "", t.h ? `≤${Number(t.h)} m tall` : "", `#${Number(t.id)}`])}</span></button></li>`;
     }).join("")}</ul>`, { sheet: "half" });
   map.easeTo({ center: trees[0].lngLat, padding: panelPadding(), duration: 400 }); // keep the spot visible above the sheet
   body.querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openTree(Number(b.dataset.id), false, true)));
@@ -618,10 +618,10 @@ async function runSearch() {
   if (seq !== searchSeq || !geo.results.length) return;
   renderResults(text, local.results, geo.results, addressFirst);
 }
-/** A species search result: the name it goes by, with its scientific name under it unless that's the name. */
+/** A species search result, named as everywhere else: the scientific name, with the common name under it. */
 function speciesResult(r) {
-  const sci = r.alt?.[0], common = r.name === sci ? null : r.name, sub = scientificSub(common, sci);
-  return `${esc(speciesLabel(common, sci))}${sub ? `<span class="r-alt">${esc(sub)}</span>` : ""}`;
+  const sci = r.alt?.[0], h = treeHeading(r.name === sci ? null : r.name, sci);
+  return `${h.scientific ? sciHtml(h.title) : esc(h.title)}${h.common ? `<span class="r-alt">${esc(h.common)}</span>` : ""}`;
 }
 function renderResults(text, local, addresses, addressFirst) {
   const addr = addresses.map((a) => ({ ...a, kind: "address" }));
@@ -771,10 +771,16 @@ const sciHtml = (name) => `<span class="sci-name">${scientificParts(name).map((p
  */
 function nameHtml(common, scientific, { mark = "", more = [] } = {}) {
   const h = treeHeading(common, scientific);
-  const sub = [h.common, ...more].filter(Boolean).map(esc).join(" · ");
+  const sub = dots([h.common, ...more].filter(Boolean).map(esc));
   return `<span class="names"><span class="name">${h.scientific ? sciHtml(h.title) : esc(h.title)}${mark}</span>` +
     `${sub ? `<span class="name-sub">${sub}</span>` : ""}</span>`;
 }
+/**
+ * Pieces of a line joined with " · ", each kept whole: a line that's too long breaks between pieces onto a second
+ * line, never inside one ("6.9 m girth ·" / "15–18 m tall"), on every card and list (owner's choice, 12 Dec 2026).
+ * Pieces are HTML (escape text first).
+ */
+const dots = (parts) => parts.filter(Boolean).map((p) => `<span class="piece">${p}</span>`).join(" · ");
 /** The same name as plain text, for button labels and the like. */
 const nameText = (common, scientific) => treeHeading(common, scientific).title;
 /** A page that couldn't be opened: say why in words, not the server's terse message. */
@@ -873,11 +879,11 @@ function renderPlace(d) {
   const pct = (n) => (d.tree_count ? Math.round(((n || 0) / d.tree_count) * 100) : 0);
   const nativePct = pct(native["1"]), unknownPct = pct(native["null"]);
   const extra = d.extra || {};
-  const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region].filter(Boolean).join(" · ");
+  const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region, ...(d.alt || [])].filter(Boolean).map(esc);
   const species = d.top_species.map((s) => ({ id: s.id, n: s.n, html: nameHtml(s.common, s.scientific) }));
   openPanel(`
     <h2>${esc(d.name)}</h2>
-    <p class="sub">${esc(sub)}${d.alt?.length ? ` · ${esc(d.alt.join(" · "))}` : ""}</p>
+    <p class="sub">${dots(sub)}</p>
     <div class="stats">
       ${statTile(fmt.format(d.tree_count), d.kind === "trail" ? `trees within ${M("trail_max_m")} m` : "trees")}
       ${statTile(fmt.format(d.species_count), "species")}
@@ -934,7 +940,7 @@ async function loadTreeList(d, offset) {
   if (!ul) return;
   ul.insertAdjacentHTML("beforeend", r.trees.map((t) => `
     <li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific, { mark: t.ht_no ? " 🌟" : "" })}</span>
-      <span class="meta">${[t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : "", t.height_band ? `${esc(bandText(t.height_band))} tall` : ""].filter(Boolean).join(" · ")}</span></button></li>`).join(""));
+      <span class="meta">${dots([t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : "", t.height_band ? `${esc(bandText(t.height_band))} tall` : ""])}</span></button></li>`).join(""));
   ul.querySelectorAll("button:not([data-wired])").forEach((b) => {
     b.dataset.wired = 1;
     b.addEventListener("click", () => openTree(Number(b.dataset.id), true, true));
@@ -966,7 +972,7 @@ async function openSpecies(id, fly = true) {
   ].filter(Boolean);
   openPanel(`
     <h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
-    <p class="sub">${[heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p>
+    <p class="sub">${dots([heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""])}</p>
     <div class="stats">${statTile(fmt.format(s.tree_count), "trees in Singapore")}${statTile(esc(nativeLabel || "—"), "origin")}</div>
     <dl class="kv">
       ${s.growth_form ? `<dt>Growth form</dt><dd>${esc(s.growth_form)}</dd>` : ""}
@@ -1020,7 +1026,7 @@ async function openTree(id, fly = true, keepContext = false) {
   const heading = treeHeading(s.common, s.scientific);
   // Where the tree is: one tappable row per place (a full-width 44-point target), so the facts above stay compact
   const whereRow = (label, kind, slug, name, meta = "", id = "") => `<li><button data-kind="${kind}" data-slug="${esc(slug)}"${id ? ` id="${id}"` : ""}>
-    <span class="w-k">${label}</span><span class="w-v">${esc(name)}${meta ? ` <span class="muted">· ${meta}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
+    <span class="w-k">${label}</span><span class="w-v">${dots([esc(name), meta ? `<span class="muted">${meta}</span>` : ""])}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
   const plainRow = (label, value) => `<li><div><span class="w-k">${label}</span><span class="w-v">${esc(value)}</span></div></li>`;
   const where = [
     ...[["Road", "road"], ["Park", "park"], ["Park connector", "pcn"]].filter(([, k]) => P[k])
@@ -1047,7 +1053,7 @@ async function openTree(id, fly = true, keepContext = false) {
   openPanel(`
     ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || (state.species ? nameText(state.species.common, state.species.scientific) : "list"))}</button>` : ""}
     <div class="panel-head"><h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
-    <p class="sub">${[heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p></div>
+    <p class="sub">${dots([heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""])}</p></div>
     <p><span class="chip"><span class="dot" style="background:${catColor(cat.key)}"></span>${cat.label}</span>
       ${s.native === 1 ? `<span class="chip">Native</span>` : s.native === 0 ? `<span class="chip" ${s.native_src ? 'title="From Kew\'s World Checklist: native range entirely outside Asia"' : ""}>Non-native${s.native_src ? " ·&nbsp;Kew" : ""}</span>` : ""}
       ${t.incorrect ? `<span class="chip" title="Reported as incorrect on Trees.sg">⚠ Reported</span>` : ""}</p>
@@ -1116,7 +1122,7 @@ async function nearby(lat, lng, r = 150, label = null) {
   const heritageTrees = d.trees.filter((t) => t.ht_no);
   openPanel(`
     <h2>${label ? esc(label.title) : `Trees within ${r} m`}</h2>
-    ${label ? `<p class="sub">${label.sub ? `${esc(label.sub)} · ` : ""}trees within ${r} m</p>` : ""}
+    ${label ? `<p class="sub">${dots([label.sub ? esc(label.sub) : "", `trees within ${r} m`])}</p>` : ""}
     <div class="stats">${statTile(fmt.format(d.count), "trees")}${statTile(d.trees.length ? `${Number(d.trees[0].dist_m)} m` : "—", "to the nearest tree")}</div>
     ${WEATHER_SLOT}
     <h3>Species here</h3>${barList(d.species.map((s) => ({ n: s.n, ...("scientific" in s ? { html: nameHtml(s.common, s.scientific) } : { label: s.name }) })), d.count)}
@@ -1125,7 +1131,7 @@ async function nearby(lat, lng, r = 150, label = null) {
     ${poiSection(d.pois, `Within ${r} m`, true)}
     <h3>Nearest trees</h3>
     <ul class="list">${d.trees.slice(0, 40).map((t) => `<li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific)}</span>
-      <span class="meta">${Number(t.dist_m)} m${t.girth_m ? ` · ${t.girth_m.toFixed(1)} m girth` : ""}</span></button></li>`).join("")}</ul>
+      <span class="meta">${dots([`${Number(t.dist_m)} m`, t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : ""])}</span></button></li>`).join("")}</ul>
     <div class="actions">${[100, 250, 500].filter((x) => x !== r).map((x) => `<button class="btn" data-r="${x}">${x} m</button>`).join("")}
       <button class="btn" id="share">🔗 Share</button></div>`,
     { sheet: "half" });
@@ -1151,8 +1157,8 @@ function poiSection(rows, title, withDistance = false) {
   const counts = new Map();
   for (const p of rows) if (p.kind === "amenity") counts.set(p.class, (counts.get(p.class) || 0) + 1);
   const named = rows.filter((p) => p.kind !== "amenity").slice(0, 30);
-  const row = (p, i) => `<li><button data-poi="${i}"><span>${POI_ICON[p.kind]} ${esc(p.name)} <span class="muted">· ${esc(p.class)}</span></span>
-    <span class="meta">${withDistance ? `${Number(p.dist_m)} m` : ""}</span></button></li>`;
+  const row = (p, i) => `<li><button data-poi="${i}"><span><span class="names"><span class="name">${POI_ICON[p.kind]} ${esc(p.name)}</span><span class="name-sub">${esc(p.class)}</span></span></span>
+    <span class="meta">${withDistance ? dots([`${Number(p.dist_m)} m`]) : ""}</span></button></li>`;
   return `<h3>${esc(title)}</h3>
     ${counts.size ? `<div class="poi-counts">${[...counts].sort((a, b) => b[1] - a[1]).map(([c, n]) =>
       `<span class="chip"><span class="dot ring" style="color:${poiColor("amenity")}"></span>${esc(c)} ${fmt.format(n)}</span>`).join("")}</div>` : ""}
@@ -1262,7 +1268,7 @@ async function showWeather(lat, lng, from = "this spot") {
 // ---- changes: trees added to / no longer in NParks' records
 const changeRow = (c) => `<li><button data-change="${c.change === "added" ? "added" : "removed"}" data-id="${Number(c.tree_id)}" data-lng="${Number(c.lng)}" data-lat="${Number(c.lat)}">
   <span><span class="delta ${c.change === "added" ? "plus" : "minus"}">${c.change === "added" ? "+" : "−"}</span> ${nameHtml(c.common, c.scientific, { more: [c.place] })}</span>
-  <span class="meta">${c.girth_m ? `${Number(c.girth_m).toFixed(1)} m girth · ` : ""}${esc(fmtDate(c.seen))}</span></button></li>`;
+  <span class="meta">${dots([c.girth_m ? `${Number(c.girth_m).toFixed(1)} m girth` : "", esc(fmtDate(c.seen))])}</span></button></li>`;
 const CHANGE_NOTE = `<p class="note">Compared with NParks' records at each update. A tree that's no longer listed isn't always felled; it may have been re-recorded.</p>`;
 function changesSection(rows) {
   if (!rows) return ""; // not tracked for this kind of place

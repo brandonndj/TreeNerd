@@ -5,7 +5,9 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 ## 2026-12-12: Scientific names first in every list, working bars, no age 0
 
 ### Changed
-- Lists of species and trees now lead with the scientific name, in italics, with the common name on the line under it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results still lead with the name you searched for.
+- Lists of species and trees, and search results, now lead with the scientific name, in italics, with the common name on the line under it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results name species the same way.
+- Long lines on cards and lists now break onto a second line between their parts, never in the middle of one. For example, "6.9 m girth" and "15–18 m tall" move to separate lines instead of a distance splitting into "231" and "m". Heritage sites and hawker centres show their type on a second line.
+- On phones, search results now span the screen width, so long scientific names fit instead of being cut short.
 - A tree's card no longer shows an age where NParks records 0. NParks gives 0 to many trees with large trunks, and keeps it on trees planted more than a year earlier, so it isn't a real age. A planting date is still shown where NParks has one.
 
 ### Fixed

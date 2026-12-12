@@ -184,6 +184,44 @@ test("lists and species pages lead with the scientific name, like tree cards; ol
   await ctx.close();
 });
 
+test("iPhone: every card and list keeps each piece of a line whole, breaking between pieces; search names species like cards", async () => {
+  // owner's request, 12 Dec 2026: no long single lines; where a line is too long, two lines, split at a " · "
+  for (const path of IOS_VIEWS.filter((v) => /[?&](p|t|top|near)=/.test(v))) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+    await page.waitForSelector("#panel-body h2");
+    await page.waitForTimeout(300);
+    const bad = await page.evaluate(() => [...document.querySelectorAll("#panel-body .piece")].filter((e) => {
+      const lh = parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.5;
+      return e.getBoundingClientRect().height > lh * 1.5 && e.getBoundingClientRect().width < e.parentElement.getBoundingClientRect().width - 1;
+    }).map((e) => e.textContent));
+    assert.deepEqual(bad, [], `${path}: a piece broken across lines`);
+    if (/[?&](p|t)=/.test(path)) assert.ok(await page.$("#panel-body .piece"), `${path}: lines aren't split into pieces`);
+    // a list's figures take at most half the row, so the name beside them isn't squeezed into a sliver
+    const wide = await page.$$eval("#panel-body .list .meta", (ms) => ms.filter((m) => m.getBoundingClientRect().width > m.parentElement.getBoundingClientRect().width / 2 + 1).length);
+    assert.equal(wide, 0, `${path}: figures wider than half a row`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+  const { ctx, page, errors } = await open("/");
+  await page.fill("#q", "rain tree");
+  await page.waitForFunction(() => document.querySelector("#results .r-name .sci-name"));
+  const first = await page.$eval("#results li[role=option] .r-name", (e) => [e.querySelector(".sci-name")?.textContent, e.querySelector(".r-alt")?.textContent]);
+  assert.deepEqual(first, ["Samanea saman", "Rain Tree"]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // on an iPhone the list is narrow: a name wraps onto another line rather than being cut short
+  const phone = await open("/", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await phone.page.fill("#q", "palm");
+  await phone.page.waitForFunction(() => document.querySelector("#results .r-name .sci-name"));
+  // no word split across lines ("Archontophoe" / "nix alexandrae")
+  const split = await phone.page.$$eval("#results .sci-name i", (is) => is.filter((i) => i.getClientRects().length > 1).map((i) => i.textContent));
+  assert.deepEqual(split, [], "words split across lines");
+  const cut = await phone.page.$$eval("#results .r-name", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || getComputedStyle(n).textOverflow === "ellipsis").map((n) => n.textContent));
+  assert.deepEqual(cut, [], "names cut short");
+  assert.deepEqual(phone.errors, []);
+  await phone.ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)

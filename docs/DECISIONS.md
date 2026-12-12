@@ -144,14 +144,20 @@ it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 
 trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
 where NParks has one. The CSV keeps NParks' value.
 
+**Long lines break between their parts (12 Dec 2026).** The owner's choice: no long single lines on cards and lists.
+Lines made of parts joined by " · " (a girth and a height, a common name and a family, a place and its distance) are
+built by `dots()` in `public/app.js`, which keeps each part whole, so a line that doesn't fit breaks between parts
+onto a second line. A list's figures take at most half the row, so the name beside them keeps room. Search results
+now name species like everything else, scientific name over common name.
+
 **A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
 scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
 it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
 convention has it (`scientificParts` in `public/names.js`). Species pages, lists, "Species here" and the map's
 hover label now lead with it too, the common name on a second line in grey (two lines, owner's choice 12 Dec 2026: on one line
 the common name wrapped at random points) (owner's report, 11 Dec 2026: one card leading with
-the scientific name and every list with the common name read as inconsistent). Search results still lead with the
-name the visitor typed a match for, which is usually the common name, with the scientific name under it.
+the scientific name and every list with the common name read as inconsistent). Search results do the same since 12 Dec 2026 (the owner asked that every card match),
+though visitors usually type the common name: it's still on the result, under the scientific name.
 
 **Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
 name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't
