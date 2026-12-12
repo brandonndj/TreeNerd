@@ -138,6 +138,12 @@ a tree was plotted. *Why 1822:* it's the year of Singapore's first botanic garde
 older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the future. Both are
 dropped, along with the ages worked out from them (625 years).
 
+**NParks' age 0 isn't shown (12 Dec 2026).** The owner's choice. On 12 Dec 2026, NParks gave age 0 to 36,175 trees:
+1,934 with trunks at least 1 m round, and others with planting dates as early as April 2025, so NParks doesn't update
+it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 3 and 5 also include thousands of
+trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
+where NParks has one. The CSV keeps NParks' value.
+
 **A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
 scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
 it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical

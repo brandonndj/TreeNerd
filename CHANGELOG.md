@@ -2,10 +2,11 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
-## 2026-12-11: Scientific names first in every list, and working bars
+## 2026-12-12: Scientific names first in every list, working bars, no age 0
 
 ### Changed
 - Lists of species and trees now lead with the scientific name, in italics, with the common name after it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results still lead with the name you searched for.
+- A tree's card no longer shows an age where NParks records 0. NParks gives 0 to many trees with large trunks, and keeps it on trees planted more than a year earlier, so it isn't a real age. A planting date is still shown where NParks has one.
 
 ### Fixed
 - The "Species here" list for trees near a spot could show NParks' placeholder "Tree" instead of a name. It now shows the scientific name.

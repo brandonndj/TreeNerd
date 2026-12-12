@@ -787,7 +787,9 @@ test("tree card: age is NParks' estimate (29+ for trees recorded from the start)
   await ctx.close();
   // a planting date is NParks' record (it may be when the tree was plotted); one that can't be true is dropped, with its age
   for (const [date, age, want, wantAge] of [["1942-07-01", 83, "1 Jul 1942 (NParks' record)", "~83 years (NParks' estimate)"],
-    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"]]) {
+    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"],
+    // NParks' 0 isn't an age to show: it's on big trunks, and on trees planted long before (owner's choice, 12 Dec 2026)
+    [null, 0, undefined, undefined], ["2025-04-05", 0, "5 Apr 2025 (NParks' record)", undefined]]) {
     const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, age, girth_m: 1.3, girth_band: "1.0-1.5",
       species: { id: 6437, scientific: "Wild Species", common: null, family: null, native: null, aliases: [] } })));
     await t.page.waitForSelector("#panel-body dl.kv");
