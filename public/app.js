@@ -7,7 +7,8 @@ const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "http
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Dates and times are Singapore's (where the trees and NEA's stations are), whatever the device's time zone.
 const SG_TIME = { timeZone: "Asia/Singapore" };
-const fmtDate = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { ...SG_TIME, day: "numeric", month: "short", year: "numeric" }); };
+// a missing date (null in the data) shows nothing: new Date(null) would be 1 Jan 1970
+const fmtDate = (s) => { if (s == null || s === "") return ""; const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { ...SG_TIME, day: "numeric", month: "short", year: "numeric" }); };
 /** A girth or height band as NParks records it ("1.0-1.5", "0.6 - 1.0", "> 1.5", "more than 1.5m", "0m – 0.5m"), in one style: "1.0–1.5 m", "over 1.5 m". */
 function bandText(b) {
   const s = String(b ?? "").trim().toLowerCase().replace(/m\b/g, "").replace(/\s+/g, " ").trim();

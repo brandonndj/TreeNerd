@@ -971,6 +971,17 @@ test("tree card: age is NParks' estimate (29+ for trees recorded from the start)
   }
 });
 
+test("tree card: a record with no edit date has no \"Record updated\" row, not 1 Jan 1970", async () => {
+  // review finding, 13 Dec 2026: the build stores a missing last_edited_date as null
+  const { ctx, page, errors } = await open("/?t=999001", undefined, B, stubTree(TREE({ last_edited: null })));
+  await page.waitForSelector("#panel-body dl.kv");
+  const rows = await cardRows(page);
+  assert.equal(rows["Record updated"], undefined);
+  assert.doesNotMatch(await page.textContent("#panel-body"), /1970/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("weather times are Singapore's on a device set to another time zone; 950 m reads 1.0 km", async () => {
   const wx = (c) => c.route("**/api/weather*", (r) => r.fulfill({ json: { reading: { celsius: 28.7, station: "Scotts Road", dist_m: 960,
     at: "2026-12-11T09:08:00+08:00" }, heat: null, forecast: null, rain: null, lightning: null, uv: null, air: null } }));
