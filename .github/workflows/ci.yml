@@ -57,6 +57,11 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci --ignore-scripts
+      - name: Drop the runner's Microsoft package source
+        # On 13 Dec 2026 it answered 403 ("no longer signed"), which stops apt and so the browser install.
+        # Nothing here installs from it.
+        if: runner.os == 'Linux'
+        run: sudo find /etc/apt/sources.list.d -iname '*microsoft*' -print -delete
       - name: Install the test browser
         run: npx playwright install --with-deps ${{ matrix.browser }}
       - name: API and browser tests

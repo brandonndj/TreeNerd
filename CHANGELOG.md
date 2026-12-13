@@ -21,6 +21,7 @@ What changed for people using TreeNerd, newest first. New entries are posted to 
 
 ### Internal
 - `nameHtml()` in `public/app.js` renders every species name from `treeHeading()` in `public/names.js`. `/api/near` adds `common` and `scientific` to each species and keeps `name`, which the app still shows for older Workers. New test in `tests/e2e/ui.test.mjs`.
+- CI: the Linux test job removes the runner's Microsoft apt source before installing Chromium. On 13 Dec 2026 that source answered 403, which stopped the install.
 - The phone bottom-sheet test now waits for the sheet's slide to finish before measuring it. On a slow CI runner it sometimes measured mid-slide and failed.
 
 ## 2026-12-11: More accurate tree cards and clearer wording
