@@ -138,11 +138,49 @@ a tree was plotted. *Why 1822:* it's the year of Singapore's first botanic garde
 older. NParks' 1400, 1500 and 1753 dates (on saplings) are errors, and so is a date in the future. Both are
 dropped, along with the ages worked out from them (625 years).
 
+**NParks' age 0 isn't shown (12 Dec 2026).** The owner's choice. On 12 Dec 2026, NParks gave age 0 to 36,175 trees:
+1,934 with trunks at least 1 m round, and others with planting dates as early as April 2025, so NParks doesn't update
+it as trees grow. We considered hiding 0 only above a girth cutoff, but ages 1, 3 and 5 also include thousands of
+trunks over 1 m. Any cutoff would be a guess, so the card shows no age for every 0, and still shows a planting date
+where NParks has one. The CSV keeps NParks' value.
+
+**First-visit tip, and the iPhone card lowers when the map is moved (12 Dec 2026).** Both the owner's choice. The tip
+is remembered in the browser's own storage (`treenerd-hint-seen`): a per-visitor convenience, so nothing is stored on
+the server, and in a private window it may show again. It goes for good on closing it, opening a tree, or a press and
+hold / right-click, and steps aside while a card is open. The card lowers only for a person's drag, pinch or rotate
+(MapLibre's `originalEvent`), never for the app's own moves to a place, which would otherwise hide what was just opened.
+
+**The Tree types panel keeps one row per type (12 Dec 2026).** The owner found its rows spaced out on iPhone. Each
+row is 44 points tall, the smallest comfortable touch target, so the rows can't get shorter. A two-column layout
+(two types per row, counts under names) would have made the panel about a fifth shorter; the owner chose to keep one
+row per type, with names on one line and counts in one column.
+
+**A place opened from a species' card is filtered to that species (12 Dec 2026).** The owner's report: "Roads with the
+most" opened a general view of the road. It now opens filtered, as tapping a species under "Top species" already did,
+and says so in a box at the top with the count and a "Show all trees here" button. The filter is in the link as `ps`,
+so a shared link shows the same view. A species outside the place's top ten is counted from the place's own tree list
+(`/ids?species=`): a read, not a write, so it doesn't add to the database bill.
+
+**An open species' or place's trees stand out and take taps first (12 Dec 2026).** The owner's report: after a species
+search, the filter wasn't clear and its trees were hard to tap. Its trees are now drawn at 1.5 times their size (at
+least 2 px at zoom 11, 5 px at 14), on top, with a dark ring, and the rest fade to 6% opacity. A tap looks for the
+open species' or place's trees first, and only falls back to any tree if none is in reach, so a faded neighbour
+can't get in the way. This is drawing only: no data, Worker or cost change.
+
+**Long lines break between their parts (12 Dec 2026).** The owner's choice: no long single lines on cards and lists.
+Lines made of parts joined by " · " (a girth and a height, a common name and a family, a place and its distance) are
+built by `dots()` in `public/app.js`, which keeps each part whole, so a line that doesn't fit breaks between parts
+onto a second line. A list's figures take at most half the row, so the name beside them keeps room. Search results
+now name species like everything else, scientific name over common name.
+
 **A tree card's title is its scientific name (11 Dec 2026).** The owner's choice: NParks officers identify trees by
 scientific name, and it's unambiguous where common names are shared or missing. The common name and family go under
 it. Ranks ("var.", "subsp."), "sp.", the hybrid sign and cultivar names in quotes stay upright, as botanical
-convention has it (`scientificParts` in `public/names.js`). Species pages and lists still lead with the common name,
-which is what most visitors search for.
+convention has it (`scientificParts` in `public/names.js`). Species pages, lists, "Species here" and the map's
+hover label now lead with it too, the common name on a second line in grey (two lines, owner's choice 12 Dec 2026: on one line
+the common name wrapped at random points) (owner's report, 11 Dec 2026: one card leading with
+the scientific name and every list with the common name read as inconsistent). Search results do the same since 12 Dec 2026 (the owner asked that every card match),
+though visitors usually type the common name: it's still on the result, under the scientific name.
 
 **Placeholder names aren't shown as names (11 Dec 2026).** NParks writes "Tree", "Palm" or "Unknown" where no common
 name was recorded ("Palm" is even given to an *Averrhoa*, which isn't a palm), "Wild Species" where the species wasn't

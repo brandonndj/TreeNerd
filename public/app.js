@@ -1,5 +1,5 @@
 /* TreeNerd front end: MapLibre + the Worker API. No build step. */
-import { speciesLabel, scientificSub, scientificParts, treeHeading } from "./names.js";
+import { scientificParts, treeHeading } from "./names.js";
 const $ = (s, el = document) => el.querySelector(s);
 const fmt = new Intl.NumberFormat("en-SG");
 /** Only allow https links from data into href attributes. */
@@ -7,7 +7,8 @@ const safeUrl = (u) => { try { const x = new URL(u); return x.protocol === "http
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 // Dates and times are Singapore's (where the trees and NEA's stations are), whatever the device's time zone.
 const SG_TIME = { timeZone: "Asia/Singapore" };
-const fmtDate = (s) => { const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { ...SG_TIME, day: "numeric", month: "short", year: "numeric" }); };
+// a missing date (null in the data) shows nothing: new Date(null) would be 1 Jan 1970
+const fmtDate = (s) => { if (s == null || s === "") return ""; const d = new Date(s); return isNaN(d) ? "" : d.toLocaleDateString("en-SG", { ...SG_TIME, day: "numeric", month: "short", year: "numeric" }); };
 /** A girth or height band as NParks records it ("1.0-1.5", "0.6 - 1.0", "> 1.5", "more than 1.5m", "0m – 0.5m"), in one style: "1.0–1.5 m", "over 1.5 m". */
 function bandText(b) {
   const s = String(b ?? "").trim().toLowerCase().replace(/m\b/g, "").replace(/\s+/g, " ").trim();
@@ -199,18 +200,37 @@ function colorExpr() {
 function radiusExpr() {
   const g = ["coalesce", ["get", "g"], 40]; // girth in cm
   const touch = matchMedia("(pointer: coarse)").matches ? 1.3 : 1; // slightly bigger dots for fingers
+  // a species or place that's open: its trees are drawn larger (at least 3 px, 6 px from zoom 14) so they stand out
+  // and are easy to tap among the faded rest (owner's report, 12 Dec 2026)
+  const hl = state.highlight;
+  const pick = (base, min) => hl ? ["case", hl, ["max", min, ["*", 1.5, base]], base] : base;
   return ["interpolate", ["linear"], ["zoom"],
-    11, ["case", ["==", ["get", "c"], 6], 2.5, 0.8],
-    14, ["case", ["==", ["get", "c"], 6], 5, 2 * touch],
-    17, ["*", touch, ["+", 2.5, ["/", ["min", g, 400], 45]]],
-    20, ["*", touch, ["+", 6, ["/", ["min", g, 400], 14]]]];
+    11, pick(["case", ["==", ["get", "c"], 6], 2.5, 0.8], 2),
+    14, pick(["case", ["==", ["get", "c"], 6], 5, 2 * touch], 5),
+    17, pick(["*", touch, ["+", 2.5, ["/", ["min", g, 400], 45]]], 7),
+    20, pick(["*", touch, ["+", 6, ["/", ["min", g, 400], 14]]], 9)];
+}
+/** Dot outlines: a dark ring around the trees of an open species or place, so they read at a glance. */
+function strokeColorExpr() {
+  const plain = dark() ? "#0f1411" : "#ffffff";
+  return state.highlight ? ["case", state.highlight, css("--c-ink"), plain] : plain;
+}
+function strokeWidthExpr() {
+  const base = ["interpolate", ["linear"], ["zoom"], 14, 0, 16, 0.6, 18, 1.2];
+  return state.highlight ? ["interpolate", ["linear"], ["zoom"], 11, ["case", state.highlight, 0.8, 0], 14, ["case", state.highlight, 1.2, 0],
+    16, ["case", state.highlight, 1.5, 0.6], 18, ["case", state.highlight, 2, 1.2]] : base;
+}
+/** Drawing order: the open species' or place's trees on top, then smaller trunks over larger ones. */
+function sortKeyExpr() {
+  const bySize = ["-", 0, ["coalesce", ["get", "g"], 0]];
+  return state.highlight ? ["+", ["case", state.highlight, 100000, 0], bySize] : bySize;
 }
 function filterExpr() {
   return ["in", ["get", "c"], ["literal", [...state.cats]]];
 }
 function opacityExpr() {
   if (!state.highlight) return ["interpolate", ["linear"], ["zoom"], 11, 0.55, 15, 0.85];
-  return ["case", state.highlight, 0.95, 0.08];
+  return ["case", state.highlight, 1, 0.06];
 }
 
 map.on("load", async () => {
@@ -223,11 +243,10 @@ map.on("load", async () => {
   map.addSource("trees", { type: "vector", url: `${location.origin}/tiles/trees.json?v=${v}`, promoteId: "id" });
   map.addLayer({
     id: "trees", type: "circle", source: "trees", "source-layer": "trees", filter: filterExpr(),
-    layout: { "circle-sort-key": ["-", 0, ["coalesce", ["get", "g"], 0]] }, // smaller girth drawn on top
+    layout: { "circle-sort-key": sortKeyExpr() },
     paint: {
       "circle-color": colorExpr(), "circle-radius": radiusExpr(), "circle-opacity": opacityExpr(),
-      "circle-stroke-color": dark() ? "#0f1411" : "#ffffff",
-      "circle-stroke-width": ["interpolate", ["linear"], ["zoom"], 14, 0, 16, 0.6, 18, 1.2],
+      "circle-stroke-color": strokeColorExpr(), "circle-stroke-width": strokeWidthExpr(),
       "circle-stroke-opacity": opacityExpr(),
     },
   });
@@ -263,7 +282,35 @@ map.on("load", async () => {
   fetch(`/data/species.json?v=${v}`).then((r) => r.ok && r.json()).then((d) => d && (state.speciesDict = d));
   wireMapEvents();
   restoreFromUrl();
+  showHint();
 });
+
+// ---- first visit: one line on how to use the map (owner's choice, 12 Dec 2026). It goes for good once a tree is
+// opened, the map is pressed and held (or right-clicked), or it's closed; it steps aside while a card is open.
+const HINT_KEY = "treenerd-hint-seen";
+function hintSeen() { try { return localStorage.getItem(HINT_KEY) === "1"; } catch { return false; } }
+function hideHint(forGood = true) {
+  $("#hint")?.remove();
+  if (forGood) try { localStorage.setItem(HINT_KEY, "1"); } catch { /* private mode: it shows again next visit */ }
+}
+function showHint() {
+  if (hintSeen() || !panel.hidden || $("#hint")) return;
+  const touch = matchMedia("(pointer: coarse)").matches;
+  const el = document.createElement("div");
+  el.id = "hint"; el.className = "hint"; el.setAttribute("role", "status");
+  el.innerHTML = `<span>${touch ? "Tap a tree for its details. Press and hold the map to list the trees there."
+    : "Click a tree for its details. Right-click the map to list the trees there."}</span>
+    <button class="icon-btn" id="hint-close" aria-label="Close tip">✕</button>`;
+  document.body.append(el);
+  $("#hint-close").addEventListener("click", () => hideHint());
+}
+
+// iPhone: moving the map by hand lowers the card to its title, so the map can be seen (owner's request, 12 Dec 2026).
+// Only a person's drag, pinch or rotate does this (originalEvent), not the app's own moves to a place.
+function lowerSheet(e) {
+  if (e.originalEvent && isPhone() && !panel.hidden && state.sheet !== "peek") setSheet("peek");
+}
+for (const ev of ["dragstart", "zoomstart", "rotatestart", "pitchstart"]) map.on(ev, lowerSheet);
 
 // ---- overlays: a trail's line and points of interest
 function poiPaint() {
@@ -322,7 +369,7 @@ function refreshMapTheme() {
   map.setPaintProperty("inset-mask", "fill-color", seaColor());
   if (map.getLayer("trees")) {
     map.setPaintProperty("trees", "circle-color", colorExpr());
-    map.setPaintProperty("trees", "circle-stroke-color", dark() ? "#0f1411" : "#ffffff");
+    map.setPaintProperty("trees", "circle-stroke-color", strokeColorExpr());
     map.setPaintProperty("sel", "circle-stroke-color", css("--c-ink"));
     map.setPaintProperty("near", "line-color", css("--accent"));
     map.setPaintProperty("areas-fill", "fill-color", css("--c-ink"));
@@ -348,6 +395,10 @@ function setHighlight(expr) {
   if (!map.getLayer("trees")) return;
   map.setPaintProperty("trees", "circle-opacity", opacityExpr());
   map.setPaintProperty("trees", "circle-stroke-opacity", opacityExpr());
+  map.setPaintProperty("trees", "circle-radius", radiusExpr());
+  map.setPaintProperty("trees", "circle-stroke-color", strokeColorExpr());
+  map.setPaintProperty("trees", "circle-stroke-width", strokeWidthExpr());
+  map.setLayoutProperty("trees", "circle-sort-key", sortKeyExpr());
 }
 function selectPoint(lngLat) {
   map.getSource("sel")?.setData({ type: "FeatureCollection", features: lngLat ? [{ type: "Feature", geometry: { type: "Point", coordinates: lngLat }, properties: {} }] : [] });
@@ -369,7 +420,8 @@ function wireMapEvents() {
     const f = e.features[0];
     map.getCanvas().style.cursor = "pointer";
     const s = state.speciesDict[f.properties.s];
-    hover.innerHTML = `<b>${esc(speciesLabel(s?.n, s?.sci))}</b>${scientificSub(s?.n, s?.sci) ? `<br><i>${esc(scientificSub(s?.n, s?.sci))}</i>` : ""}` +
+    const h = treeHeading(s?.n, s?.sci);
+    hover.innerHTML = `<b>${h.scientific ? sciHtml(h.title) : esc(h.title)}</b>${h.common ? `<br>${esc(h.common)}` : ""}` +
       (f.properties.g ? `<br><span class="muted">Girth ${(f.properties.g / 100).toFixed(1)} m</span>` : "");
     hover.style.left = `${e.originalEvent.clientX + 14}px`;
     hover.style.top = `${e.originalEvent.clientY + 14}px`;
@@ -403,7 +455,10 @@ const TIE_PX = 6;
 /** Trees under/near a screen point, nearest first (by distance to the tree's centre, not its size). */
 function treesAt(point) {
   const r = matchMedia("(pointer: coarse)").matches ? 16 : 8;
-  const feats = map.queryRenderedFeatures([[point.x - r, point.y - r], [point.x + r, point.y + r]], { layers: ["trees"] });
+  const box = [[point.x - r, point.y - r], [point.x + r, point.y + r]];
+  // with a species or place open, a tap goes to its trees, not the faded ones around them; elsewhere, any tree
+  let feats = state.highlight ? map.queryRenderedFeatures(box, { layers: ["trees"], filter: state.highlight }) : [];
+  if (!feats.length) feats = map.queryRenderedFeatures(box, { layers: ["trees"] });
   const byId = new Map();
   for (const f of feats) {
     const id = f.properties.id;
@@ -423,8 +478,8 @@ function showTreesHere(trees) {
     <p class="sub">They're too close together to tell apart. Pick one:</p>
     <ul class="list">${trees.map((t) => {
       const sp = state.speciesDict[t.s];
-      return `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(sp?.n, sp?.sci))}${scientificSub(sp?.n, sp?.sci) ? ` <span class="muted sci">${esc(scientificSub(sp?.n, sp?.sci))}</span>` : ""}</span>
-        <span class="meta">${[t.g ? `${(t.g / 100).toFixed(1)} m girth` : "", t.h ? `≤${Number(t.h)} m tall` : "", `#${Number(t.id)}`].filter(Boolean).join(" · ")}</span></button></li>`;
+      return `<li><button data-id="${Number(t.id)}"><span>${nameHtml(sp?.n, sp?.sci)}</span>
+        <span class="meta">${dots([t.g ? `${(t.g / 100).toFixed(1)} m girth` : "", t.h ? `≤${Number(t.h)} m tall` : "", `#${Number(t.id)}`])}</span></button></li>`;
     }).join("")}</ul>`, { sheet: "half" });
   map.easeTo({ center: trees[0].lngLat, padding: panelPadding(), duration: 400 }); // keep the spot visible above the sheet
   body.querySelectorAll("button[data-id]").forEach((b) => b.addEventListener("click", () => openTree(Number(b.dataset.id), false, true)));
@@ -617,10 +672,10 @@ async function runSearch() {
   if (seq !== searchSeq || !geo.results.length) return;
   renderResults(text, local.results, geo.results, addressFirst);
 }
-/** A species search result: the name it goes by, with its scientific name under it unless that's the name. */
+/** A species search result, named as everywhere else: the scientific name, with the common name under it. */
 function speciesResult(r) {
-  const sci = r.alt?.[0], common = r.name === sci ? null : r.name, sub = scientificSub(common, sci);
-  return `${esc(speciesLabel(common, sci))}${sub ? `<span class="r-alt">${esc(sub)}</span>` : ""}`;
+  const sci = r.alt?.[0], h = treeHeading(r.name === sci ? null : r.name, sci);
+  return `${h.scientific ? sciHtml(h.title) : esc(h.title)}${h.common ? `<span class="r-alt">${esc(h.common)}</span>` : ""}`;
 }
 function renderResults(text, local, addresses, addressFirst) {
   const addr = addresses.map((a) => ({ ...a, kind: "address" }));
@@ -669,6 +724,7 @@ function setSheet(mode) {
 panel.addEventListener("scroll", () => panel.classList.toggle("scrolled", panel.scrollTop > 4), { passive: true });
 function openPanel(html, { sheet } = {}) {
   const wasHidden = panel.hidden;
+  hideHint(false);
   body.innerHTML = html; panel.hidden = false; panel.scrollTop = 0; panel.classList.remove("scrolled");
   document.body.classList.add("panel-open");
   if (isPhone() && (wasHidden || sheet || state.sheet === "peek")) setSheet(sheet || "half");
@@ -729,7 +785,7 @@ addEventListener("resize", () => isPhone() && !panel.hidden && setSheet(state.sh
  */
 function setUrl(params) {
   const u = new URL(location.href);
-  for (const k of ["p", "s", "t", "q", "near", "n", "top"]) u.searchParams.delete(k);
+  for (const k of ["p", "ps", "s", "t", "q", "near", "n", "top"]) u.searchParams.delete(k);
   for (const [k, v] of Object.entries(params)) if (v != null) u.searchParams.set(k, v);
   if (u.search === location.search) history.replaceState(null, "", u);
   else history.pushState(null, "", u);
@@ -756,13 +812,32 @@ function restoreFromUrl(hasView = INITIAL_VIEW) {
   }
   const query = (u.searchParams.get("q") || "").slice(0, 100);
   if (query && !p && !s && !t) { q.value = query; $("#clear").hidden = false; runSearch(); return; }
-  if (p) { const [kind, ...slug] = p.split("/"); openPlace(kind, slug.join("/"), null, !hasView); }
+  if (p) { const [kind, ...slug] = p.split("/"), ps = Number(u.searchParams.get("ps")); openPlace(kind, slug.join("/"), null, !hasView, ps > 0 ? ps : null); }
   else if (s) openSpecies(s, !hasView);
   if (t) openTree(Number(t), !hasView && !p && !s);
 }
 
 /** A scientific name in italics, except ranks ("var."), "sp.", the hybrid sign and cultivar names (botanical convention). */
 const sciHtml = (name) => `<span class="sci-name">${scientificParts(name).map((p) => p.italic ? `<i>${esc(p.text)}</i>` : esc(p.text)).join(" ")}</span>`;
+/**
+ * A species as named in lists: two lines, the scientific name (italic, as on tree cards: NParks officers go by it)
+ * over the common name in grey (owner's choice, 12 Dec 2026). `mark` (such as the heritage star) follows the first
+ * line; `more` (such as a place) joins the second. Without a scientific name, the common name is the first line.
+ */
+function nameHtml(common, scientific, { mark = "", more = [] } = {}) {
+  const h = treeHeading(common, scientific);
+  const sub = dots([h.common, ...more].filter(Boolean).map(esc));
+  return `<span class="names"><span class="name">${h.scientific ? sciHtml(h.title) : esc(h.title)}${mark}</span>` +
+    `${sub ? `<span class="name-sub">${sub}</span>` : ""}</span>`;
+}
+/**
+ * Pieces of a line joined with " · ", each kept whole: a line that's too long breaks between pieces onto a second
+ * line, never inside one ("6.9 m girth ·" / "15–18 m tall"), on every card and list (owner's choice, 12 Dec 2026).
+ * Pieces are HTML (escape text first).
+ */
+const dots = (parts) => parts.filter(Boolean).map((p) => `<span class="piece">${p}</span>`).join(" · ");
+/** The same name as plain text, for button labels and the like. */
+const nameText = (common, scientific) => treeHeading(common, scientific).title;
 /** A page that couldn't be opened: say why in words, not the server's terse message. */
 const notFound = (e, missing) => e.status === 404 ? `<h2>Not found</h2><p class="muted">${esc(missing)}</p>`
   : `<h2>Couldn't load this</h2><p class="muted">${esc(e.message)}</p>`;
@@ -773,7 +848,7 @@ function barList(rows, total, { onclick, active } = {}) {
   const max = Math.max(...rows.map((r) => r.n), 1);
   return `<div class="bars">${rows.map((r, i) => `
     <${onclick ? "button" : "div"} class="bar ${active === r.id ? "on" : ""}" ${onclick ? `data-i="${i}"` : ""}>
-      <span>${esc(r.label)}${r.sub ? ` <span class="muted sci">${esc(r.sub)}</span>` : ""}</span>
+      <span>${r.html ?? esc(r.label)}</span>
       <span class="n">${fmt.format(r.n)}${total ? ` · ${Math.round((r.n / total) * 100)}%` : ""}</span>
       <span class="track"><span class="fill" style="width:${(r.n / max) * 100}%"></span></span>
     </${onclick ? "button" : "div"}>`).join("")}</div>`;
@@ -799,15 +874,16 @@ let navSeq = 0;
 const storyText = (t) => (t && !/^[^.]*\b(?:a|an) (?:street|road)\b[^.]*\blocated in the \w+(?:-\w+)? Region\.?$/i.test(t.trim()) ? t : "");
 
 // ---- place (road / park / area …)
-async function openPlace(kind, slug, bbox, fly = true) {
+/** A place's page; with `speciesId`, filtered to that species (from a species card's "Roads with the most"). */
+async function openPlace(kind, slug, bbox, fly = true, speciesId = null) {
   const seq = ++navSeq;
   openPanel(`<p class="muted">Loading…</p>`, { sheet: "half" });
   let d;
   try { d = await api(`/api/place/${encodeURIComponent(kind)}/${encodeURIComponent(slug)}`); }
   catch (e) { return seq === navSeq && openPanel(notFound(e, "This place isn't in the current data. It may have been renamed or merged with another in an update: try searching for it.")); }
   if (seq !== navSeq) return;
-  state.place = d; state.species = null; state.placeSpecies = null;
-  setUrl({ p: `${kind}/${d.slug || slug}` }); // an old section link shows the park's own address
+  state.place = d; state.species = null; state.placeSpecies = d.trees_listed === false ? null : speciesId;
+  setUrl({ p: `${kind}/${d.slug || slug}`, ps: state.placeSpecies }); // an old section link shows the park's own address
   if (fly) fitBbox(d.bbox || bbox, kind === "road" ? 18 : 17);
   popup?.remove();
   showTrail(kind === "trail" ? d.slug : null);
@@ -817,7 +893,7 @@ async function openPlace(kind, slug, bbox, fly = true) {
   // a park that is a gazetted nature reserve shows the reserve's legal boundary (matched by name)
   reserveFocus = kind === "park" && d.extra?.nature_reserve ? slugify(d.name) : null;
   showReserves();
-  await highlightPlace(d);
+  await highlightPlace(d, state.placeSpecies);
   if (seq === navSeq) renderPlace(d);
 }
 async function highlightPlace(d, speciesId) {
@@ -834,7 +910,7 @@ async function highlightPlace(d, speciesId) {
 /** A Tree Conservation Area: the build's figures, NParks' rule, and what the map can't show. */
 function renderArea(d) {
   const extra = d.extra || {};
-  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: speciesLabel(s.common, s.scientific), sub: scientificSub(s.common, s.scientific) }));
+  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, html: nameHtml(s.common, s.scientific) }));
   openPanel(`
     <h2>${esc(d.name)}</h2>
     <p class="sub">${esc(KIND_LABEL.tca)}</p>
@@ -859,11 +935,29 @@ function renderPlace(d) {
   const pct = (n) => (d.tree_count ? Math.round(((n || 0) / d.tree_count) * 100) : 0);
   const nativePct = pct(native["1"]), unknownPct = pct(native["null"]);
   const extra = d.extra || {};
-  const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region].filter(Boolean).join(" · ");
-  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, label: speciesLabel(s.common, s.scientific), sub: scientificSub(s.common, s.scientific) }));
+  const sub = [KIND_LABEL[d.kind], extra.planning_area, extra.region, ...(d.alt || [])].filter(Boolean).map(esc);
+  const species = d.top_species.map((s) => ({ id: s.id, n: s.n, html: nameHtml(s.common, s.scientific) }));
+  const fs = state.placeSpecies;
+  setUrl({ p: `${d.kind}/${d.slug}`, ps: fs });
+  // filtered to one species: say so first, with that species' trees, and a way back to all of them
+  const fsRow = fs ? d.top_species.find((x) => x.id === fs) : null, fsDict = fs ? state.speciesDict[fs] : null;
+  const fsName = fs ? { common: fsRow ? fsRow.common : fsDict?.n, scientific: fsRow ? fsRow.scientific : fsDict?.sci } : null;
+  const treeSection = `
+    <h3>${fs ? "These trees, largest first" : "Largest trees"}</h3>
+    <ul class="list" id="tree-list"></ul>
+    <div class="actions">
+      <button class="btn" id="more">Show more</button>
+      <a class="btn" href="/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/trees.csv${fs ? `?species=${fs}` : ""}" download>⬇ CSV</a>
+    </div>`;
   openPanel(`
     <h2>${esc(d.name)}</h2>
-    <p class="sub">${esc(sub)}${d.alt?.length ? ` · ${esc(d.alt.join(" · "))}` : ""}</p>
+    <p class="sub">${dots(sub)}</p>
+    ${fs ? `<div class="callout filter">
+      <p class="muted">Showing only</p>
+      <p class="filter-what">${nameHtml(fsName.common, fsName.scientific)}</p>
+      <p class="muted" id="ps-count">${fsRow ? `${fmt.format(fsRow.n)} of ${fmt.format(d.tree_count)} trees here` : ""}</p>
+      <button class="btn" id="ps-clear">Show all trees here</button>
+    </div>${treeSection}<h3>All trees here</h3>` : ""}
     <div class="stats">
       ${statTile(fmt.format(d.tree_count), d.kind === "trail" ? `trees within ${M("trail_max_m")} m` : "trees")}
       ${statTile(fmt.format(d.species_count), "species")}
@@ -888,15 +982,20 @@ function renderPlace(d) {
     <h3>Origin</h3>${originStack(native, d.tree_count)}
     <h3>Top species <span class="muted" style="text-transform:none;letter-spacing:0">· tap to filter</span></h3>
     <div id="place-species">${barList(species, d.tree_count, { onclick: true, active: state.placeSpecies })}</div>
-    <h3>Largest trees</h3>
-    <ul class="list" id="tree-list"></ul>
+    ${fs ? "" : treeSection}
     ${poiSection(d.pois, d.kind === "park" ? "In this park" : "Places here")}
     ${changesSection(d.changes)}
-    <div class="actions">
-      <button class="btn" id="more">Show more</button>
-      <a class="btn" href="/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/trees.csv${state.placeSpecies ? `?species=${state.placeSpecies}` : ""}" download>⬇ CSV</a>
-      <button class="btn" id="share">🔗 Share</button>
-    </div>`);
+    <div class="actions"><button class="btn" id="share">🔗 Share</button></div>`);
+  $("#ps-clear")?.addEventListener("click", async () => {
+    state.placeSpecies = null;
+    await highlightPlace(d, null);
+    renderPlace(d);
+  });
+  // a species outside the top ten: count its trees here from the place's own list
+  if (fs && !fsRow) api(`/api/place/${encodeURIComponent(d.kind)}/${encodeURIComponent(d.slug)}/ids?species=${fs}`).then(({ ids }) => {
+    const el = $("#ps-count");
+    if (el && state.place === d && state.placeSpecies === fs) el.textContent = `${fmt.format(ids.length)} of ${fmt.format(d.tree_count)} trees here`;
+  }).catch(() => {});
   $("#place-species").querySelectorAll("button.bar").forEach((b) => b.addEventListener("click", async () => {
     const id = species[Number(b.dataset.i)].id;
     state.placeSpecies = state.placeSpecies === id ? null : id;
@@ -919,8 +1018,8 @@ async function loadTreeList(d, offset) {
   const ul = $("#tree-list");
   if (!ul) return;
   ul.insertAdjacentHTML("beforeend", r.trees.map((t) => `
-    <li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}${t.ht_no ? " 🌟" : ""}</span>
-      <span class="meta">${[t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : "", t.height_band ? `${esc(bandText(t.height_band))} tall` : ""].filter(Boolean).join(" · ")}</span></button></li>`).join(""));
+    <li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific, { mark: t.ht_no ? " 🌟" : "" })}</span>
+      <span class="meta">${dots([t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : "", t.height_band ? `${esc(bandText(t.height_band))} tall` : ""])}</span></button></li>`).join(""));
   ul.querySelectorAll("button:not([data-wired])").forEach((b) => {
     b.dataset.wired = 1;
     b.addEventListener("click", () => openTree(Number(b.dataset.id), true, true));
@@ -944,14 +1043,15 @@ async function openSpecies(id, fly = true) {
   if (fly) map.flyTo({ center: [103.8198, 1.3521], zoom: 11.3, padding: panelPadding() });
   const placeRows = (rows) => `<ul class="list">${rows.map((r) => `<li><button data-kind="${esc(r.kind)}" data-slug="${esc(r.slug)}">
     <span>${esc(r.name)}</span><span class="meta">${fmt.format(r.n)}</span></button></li>`).join("")}</ul>`;
+  const heading = treeHeading(s.common, s.scientific);
   const nativeLabel = s.native === 1 ? "Native to Singapore" : s.native === 0 ? "Non-native" : "Not recorded";
   const sources = [
     s.family_src ? "family" : null,
     s.native_src ? "origin (native range entirely outside Asia)" : null,
   ].filter(Boolean);
   openPanel(`
-    <h2>${esc(speciesLabel(s.common, s.scientific))}</h2>
-    <p class="sub">${[scientificSub(s.common, s.scientific) ? `<span class="sci">${esc(scientificSub(s.common, s.scientific))}</span>` : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p>
+    <h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
+    <p class="sub">${dots([heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""])}</p>
     <div class="stats">${statTile(fmt.format(s.tree_count), "trees in Singapore")}${statTile(esc(nativeLabel || "—"), "origin")}</div>
     <dl class="kv">
       ${s.growth_form ? `<dt>Growth form</dt><dd>${esc(s.growth_form)}</dd>` : ""}
@@ -969,11 +1069,8 @@ async function openSpecies(id, fly = true) {
     ${s.top_parks?.length ? `<h3>Parks with the most</h3>${placeRows(s.top_parks)}` : ""}
     ${s.top_planning_areas?.length ? `<h3>Areas with the most</h3>${placeRows(s.top_planning_areas)}` : ""}`);
   $("#share").addEventListener("click", share);
-  body.querySelectorAll("button[data-kind]").forEach((b) => b.addEventListener("click", async () => {
-    await openPlace(b.dataset.kind, b.dataset.slug);
-    const i = state.place?.top_species.findIndex((x) => x.id === s.id);
-    if (state.place && i >= 0) { state.placeSpecies = s.id; await highlightPlace(state.place, s.id); renderPlace(state.place); }
-  }));
+  // a road, park or area with the most of this species opens filtered to it (owner's report, 12 Dec 2026)
+  body.querySelectorAll("button[data-kind]").forEach((b) => b.addEventListener("click", () => openPlace(b.dataset.kind, b.dataset.slug, null, true, s.id)));
 }
 
 // Why a tree has no carbon estimate (the model only covers ordinary trunks).
@@ -985,6 +1082,7 @@ const CARBON_SKIP = {
 
 // ---- tree
 async function openTree(id, fly = true, keepContext = false) {
+  hideHint();
   let t;
   const seq = ++navSeq;
   // on a slow connection, say so instead of leaving the tap looking ignored
@@ -1005,7 +1103,7 @@ async function openTree(id, fly = true, keepContext = false) {
   const heading = treeHeading(s.common, s.scientific);
   // Where the tree is: one tappable row per place (a full-width 44-point target), so the facts above stay compact
   const whereRow = (label, kind, slug, name, meta = "", id = "") => `<li><button data-kind="${kind}" data-slug="${esc(slug)}"${id ? ` id="${id}"` : ""}>
-    <span class="w-k">${label}</span><span class="w-v">${esc(name)}${meta ? ` <span class="muted">· ${meta}</span>` : ""}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
+    <span class="w-k">${label}</span><span class="w-v">${dots([esc(name), meta ? `<span class="muted">${meta}</span>` : ""])}</span><span class="chev" aria-hidden="true">›</span></button></li>`;
   const plainRow = (label, value) => `<li><div><span class="w-k">${label}</span><span class="w-v">${esc(value)}</span></div></li>`;
   const where = [
     ...[["Road", "road"], ["Park", "park"], ["Park connector", "pcn"]].filter(([, k]) => P[k])
@@ -1019,7 +1117,8 @@ async function openTree(id, fly = true, keepContext = false) {
     ["Girth", t.girth_m ? `${t.girth_m.toFixed(2)} m <span class="muted">(≈${Math.round((t.girth_m / Math.PI) * 100)} cm diameter)</span>${t.measure_flag ? " ⚠" : ""}` : t.girth_band ? esc(bandText(t.girth_band)) : null],
     ["Height", t.height_band ? `${esc(bandText(t.height_band))}${t.measure_flag ? " ⚠" : ""}` : null],
     // NParks' estimate, not a measurement; one worked out from an impossible planting date (625 from "1400") isn't shown
-    ["Age", t.age != null && t.age >= 0 && !(t.date_planted && !planted)
+    // NParks' age 0 isn't shown: it's given to big old trunks and left on trees planted a year or more before (11 Dec 2026)
+    ["Age", t.age != null && t.age > 0 && !(t.date_planted && !planted)
       ? `${ageCap() != null && t.age === ageCap() && !planted ? `${ageCap()}+ years` : `~${Number(t.age)} year${Number(t.age) === 1 ? "" : "s"}`} <span class="muted">(NParks' estimate)</span>` : null],
     // may be the day the tree was first recorded rather than planted, so it's said to be NParks' record
     ["Planted", planted ? `${esc(fmtDate(planted))} <span class="muted">(NParks' record)</span>` : null],
@@ -1029,9 +1128,9 @@ async function openTree(id, fly = true, keepContext = false) {
     ["Record updated", esc(fmtDate(t.last_edited))],
   ].filter(([, v]) => v);
   openPanel(`
-    ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || (state.species ? speciesLabel(state.species.common, state.species.scientific) : "list"))}</button>` : ""}
+    ${back ? `<button class="linkish" id="back">← Back to ${esc(state.place?.name || (state.species ? nameText(state.species.common, state.species.scientific) : "list"))}</button>` : ""}
     <div class="panel-head"><h2>${heading.scientific ? sciHtml(heading.title) : esc(heading.title)}</h2>
-    <p class="sub">${[heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""].filter(Boolean).join(" · ")}</p></div>
+    <p class="sub">${dots([heading.common ? esc(heading.common) : "", s.family ? esc(s.family) : ""])}</p></div>
     <p><span class="chip"><span class="dot" style="background:${catColor(cat.key)}"></span>${cat.label}</span>
       ${s.native === 1 ? `<span class="chip">Native</span>` : s.native === 0 ? `<span class="chip" ${s.native_src ? 'title="From Kew\'s World Checklist: native range entirely outside Asia"' : ""}>Non-native${s.native_src ? " ·&nbsp;Kew" : ""}</span>` : ""}
       ${t.incorrect ? `<span class="chip" title="Reported as incorrect on Trees.sg">⚠ Reported</span>` : ""}</p>
@@ -1042,7 +1141,7 @@ async function openTree(id, fly = true, keepContext = false) {
     ${where.length ? `<h3>Location</h3><ul class="where">${where.join("")}</ul>` : ""}
     ${t.tca ? `<p class="note">${esc(TCA_RULE.replace("Inside a Tree Conservation Area, cutting any tree", "Cutting a tree in this area"))}</p>` : ""}
     <div class="actions">
-      ${s.id ? `<button class="btn" id="sp">All ${esc(speciesLabel(s.common, s.scientific))} trees</button>` : ""}
+      ${s.id ? `<button class="btn" id="sp">All ${esc(nameText(s.common, s.scientific))} trees</button>` : ""}
       ${safeUrl(s.ffw_url) ? `<a class="btn" href="${esc(safeUrl(s.ffw_url))}" target="_blank" rel="noopener noreferrer">Flora &amp; Fauna Web ↗</a>` : ""}
       <a class="btn" href="https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${Number(t.lat)},${Number(t.lng)}" target="_blank" rel="noopener noreferrer">Street View ↗</a>
       <button class="btn" id="share">🔗 Share</button>
@@ -1065,7 +1164,7 @@ $("#near").addEventListener("click", () => {
     () => toast("Couldn't get your location. Check location permission for this site."),
     { enableHighAccuracy: true, timeout: 10000 });
 });
-map.on("contextmenu", (e) => nearby(e.lngLat.lat, e.lngLat.lng)); // right-click (desktop): trees here
+map.on("contextmenu", (e) => { hideHint(); nearby(e.lngLat.lat, e.lngLat.lng); }); // right-click (desktop): trees here
 // Touch screens have no right-click (and iOS sends no contextmenu): press and hold does the same.
 let hold = null, heldAt = 0;
 const cancelHold = () => { clearTimeout(hold?.timer); hold = null; };
@@ -1073,7 +1172,7 @@ map.on("touchstart", (e) => {
   cancelHold();
   if (e.originalEvent.touches.length !== 1) return;
   const { lngLat, point } = e;
-  hold = { point, timer: setTimeout(() => { hold = null; heldAt = Date.now(); nearby(lngLat.lat, lngLat.lng); }, 600) };
+  hold = { point, timer: setTimeout(() => { hold = null; heldAt = Date.now(); hideHint(); nearby(lngLat.lat, lngLat.lng); }, 600) };
 });
 map.on("touchmove", (e) => { if (hold && Math.hypot(e.point.x - hold.point.x, e.point.y - hold.point.y) > 10) cancelHold(); });
 map.on("touchend", cancelHold);
@@ -1100,16 +1199,16 @@ async function nearby(lat, lng, r = 150, label = null) {
   const heritageTrees = d.trees.filter((t) => t.ht_no);
   openPanel(`
     <h2>${label ? esc(label.title) : `Trees within ${r} m`}</h2>
-    ${label ? `<p class="sub">${label.sub ? `${esc(label.sub)} · ` : ""}trees within ${r} m</p>` : ""}
+    ${label ? `<p class="sub">${dots([label.sub ? esc(label.sub) : "", `trees within ${r} m`])}</p>` : ""}
     <div class="stats">${statTile(fmt.format(d.count), "trees")}${statTile(d.trees.length ? `${Number(d.trees[0].dist_m)} m` : "—", "to the nearest tree")}</div>
     ${WEATHER_SLOT}
-    <h3>Species here</h3>${barList(d.species.map((s) => ({ label: s.name, n: s.n })), d.count)}
-    ${heritageTrees.length ? `<h3>Heritage trees here</h3><ul class="list">${heritageTrees.map((t) => `<li><button data-id="${Number(t.id)}"><span>🌟 ${esc(speciesLabel(t.common, t.scientific))}</span>
+    <h3>Species here</h3>${barList(d.species.map((s) => ({ n: s.n, ...("scientific" in s ? { html: nameHtml(s.common, s.scientific) } : { label: s.name }) })), d.count)}
+    ${heritageTrees.length ? `<h3>Heritage trees here</h3><ul class="list">${heritageTrees.map((t) => `<li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific, { mark: " 🌟" })}</span>
       <span class="meta">${Number(t.dist_m)} m</span></button></li>`).join("")}</ul>` : ""}
     ${poiSection(d.pois, `Within ${r} m`, true)}
     <h3>Nearest trees</h3>
-    <ul class="list">${d.trees.slice(0, 40).map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}</span>
-      <span class="meta">${Number(t.dist_m)} m${t.girth_m ? ` · ${t.girth_m.toFixed(1)} m girth` : ""}</span></button></li>`).join("")}</ul>
+    <ul class="list">${d.trees.slice(0, 40).map((t) => `<li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific)}</span>
+      <span class="meta">${dots([`${Number(t.dist_m)} m`, t.girth_m ? `${t.girth_m.toFixed(1)} m girth` : ""])}</span></button></li>`).join("")}</ul>
     <div class="actions">${[100, 250, 500].filter((x) => x !== r).map((x) => `<button class="btn" data-r="${x}">${x} m</button>`).join("")}
       <button class="btn" id="share">🔗 Share</button></div>`,
     { sheet: "half" });
@@ -1135,8 +1234,8 @@ function poiSection(rows, title, withDistance = false) {
   const counts = new Map();
   for (const p of rows) if (p.kind === "amenity") counts.set(p.class, (counts.get(p.class) || 0) + 1);
   const named = rows.filter((p) => p.kind !== "amenity").slice(0, 30);
-  const row = (p, i) => `<li><button data-poi="${i}"><span>${POI_ICON[p.kind]} ${esc(p.name)} <span class="muted">· ${esc(p.class)}</span></span>
-    <span class="meta">${withDistance ? `${Number(p.dist_m)} m` : ""}</span></button></li>`;
+  const row = (p, i) => `<li><button data-poi="${i}"><span><span class="names"><span class="name">${POI_ICON[p.kind]} ${esc(p.name)}</span><span class="name-sub">${esc(p.class)}</span></span></span>
+    <span class="meta">${withDistance ? dots([`${Number(p.dist_m)} m`]) : ""}</span></button></li>`;
   return `<h3>${esc(title)}</h3>
     ${counts.size ? `<div class="poi-counts">${[...counts].sort((a, b) => b[1] - a[1]).map(([c, n]) =>
       `<span class="chip"><span class="dot ring" style="color:${poiColor("amenity")}"></span>${esc(c)} ${fmt.format(n)}</span>`).join("")}</div>` : ""}
@@ -1245,8 +1344,8 @@ async function showWeather(lat, lng, from = "this spot") {
 
 // ---- changes: trees added to / no longer in NParks' records
 const changeRow = (c) => `<li><button data-change="${c.change === "added" ? "added" : "removed"}" data-id="${Number(c.tree_id)}" data-lng="${Number(c.lng)}" data-lat="${Number(c.lat)}">
-  <span><span class="delta ${c.change === "added" ? "plus" : "minus"}">${c.change === "added" ? "+" : "−"}</span> ${esc(speciesLabel(c.common, c.scientific))}${c.place ? ` <span class="muted">· ${esc(c.place)}</span>` : ""}</span>
-  <span class="meta">${c.girth_m ? `${Number(c.girth_m).toFixed(1)} m girth · ` : ""}${esc(fmtDate(c.seen))}</span></button></li>`;
+  <span><span class="delta ${c.change === "added" ? "plus" : "minus"}">${c.change === "added" ? "+" : "−"}</span> ${nameHtml(c.common, c.scientific, { more: [c.place] })}</span>
+  <span class="meta">${dots([c.girth_m ? `${Number(c.girth_m).toFixed(1)} m girth` : "", esc(fmtDate(c.seen))])}</span></button></li>`;
 const CHANGE_NOTE = `<p class="note">Compared with NParks' records at each update. A tree that's no longer listed isn't always felled; it may have been re-recorded.</p>`;
 function changesSection(rows) {
   if (!rows) return ""; // not tracked for this kind of place
@@ -1334,7 +1433,7 @@ async function openTop(kind = "road", by = "trees") {
     ${kind === "tree" ? "" : chips(bysFor(kind), by, "by")}
     ${(kind === "tree" ? d.trees : d.places).length ? "" : `<p class="muted">Nothing to rank yet.</p>`}
     <ol class="list ranked">${kind === "tree"
-      ? d.trees.map((t) => `<li><button data-id="${Number(t.id)}"><span>${esc(speciesLabel(t.common, t.scientific))}${t.ht_no ? " 🌟" : ""}${t.place ? ` <span class="muted">· ${esc(t.place)}</span>` : ""}</span>
+      ? d.trees.map((t) => `<li><button data-id="${Number(t.id)}"><span>${nameHtml(t.common, t.scientific, { mark: t.ht_no ? " 🌟" : "", more: [t.place] })}</span>
           <span class="meta">${Number(t.girth_m).toFixed(1)} m girth</span></button></li>`).join("")
       : d.places.map((r) => `<li><button data-kind="${esc(r.kind)}" data-slug="${esc(r.slug)}"><span>${esc(r.name)}</span>
           <span class="meta">${value(r)}</span></button></li>`).join("")}</ol>
@@ -1382,8 +1481,8 @@ $("#about").addEventListener("click", () => {
         <li><b>Tree Conservation Areas</b> are NParks' two gazetted areas (Central and Changi), with boundaries from NParks. ${esc(TCA_RULE)} The rule covers private land too, but most private trees aren't in NParks' records, so they aren't on this map. The site doesn't say whether a particular tree needs approval: NParks' records don't say at what height each girth was measured.</li>
         <li><b>The "Conservation" tree type</b> is NParks' own layer of "conservation trees". NParks doesn't publish what it covers; most of these trees are in nature parks and reserves. It isn't the same as the Tree Conservation Areas: most trees in those areas are street, park or Botanic Gardens trees.</li>
         <li><b>Heights</b> are published in 3 m bands.</li>
-        <li><b>Age</b> is NParks' estimate, not a measurement. ${ageCap() != null ? `NParks began plotting trees about ${ageCap()} years ago, so a tree it already had is listed as ${ageCap()}, shown here as "${ageCap()}+".` : "Trees NParks already had when it began plotting are all listed at the same age, so for them it means that age or more."} A planting date is as NParks records it, and may be the day the tree was recorded rather than planted. Dates before 1822 or in the future are errors, so they aren't shown, and neither are ages worked out from them.</li>
-        <li><b>Names</b> are NParks'. Where NParks records "Tree", "Palm" or "Unknown" instead of a common name, the scientific name is shown; "Wild Species" (a tree whose species wasn't identified) is shown as "Species not identified", and a genus alone (such as "Vitex Species") as "Vitex sp.".</li>
+        <li><b>Age</b> is NParks' estimate, not a measurement. ${ageCap() != null ? `NParks began plotting trees about ${ageCap()} years ago, so a tree it already had is listed as ${ageCap()}, shown here as "${ageCap()}+".` : "Trees NParks already had when it began plotting are all listed at the same age, so for them it means that age or more."} A planting date is as NParks records it, and may be the day the tree was recorded rather than planted. Dates before 1822 or in the future are errors, so they aren't shown, and neither are ages worked out from them. An age of 0 isn't shown either: NParks gives it to trees with large trunks, and keeps it on trees planted more than a year earlier.</li>
+        <li><b>Names</b> are NParks'. Species are named by their scientific name first, as NParks officers do, with the common name after it. Where NParks records "Tree", "Palm" or "Unknown" instead of a common name, only the scientific name is shown; "Wild Species" (a tree whose species wasn't identified) is shown as "Species not identified", and a genus alone (such as "Vitex Species") as "Vitex sp.".</li>
         <li><b>Origin</b> comes from NParks. Where NParks has none, a species is marked non-native only if Kew records its whole native range outside Asia; otherwise it stays unknown rather than guessed.</li>
       </ul>
       <h3>Feedback</h3>

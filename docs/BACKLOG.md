@@ -6,15 +6,11 @@ built. Figures are dated.
 
 ## UI and UX (review of 25 Nov 2026: iPhone 16 Pro, iPad 11-inch, laptop)
 
-- **iPhone search results are cut off** ("Orchard MRT St…"): the list is as wide as the search box. Let it
-  use the full screen width.
 - **iPhone rankings start with three rows of buttons** (kind and measure) before any result. Use two
   compact pickers, or one row that scrolls sideways.
 - **iPad text is small** (12-13 px for figures and labels in the panel). Raise it a step on tablets;
   consider a slightly wider panel in landscape.
 - **Laptop:** a "/" shortcut to jump to search; use the width (wider panel, stat tiles in one row).
-- **First visit:** nothing says you can tap a tree or press and hold the map. A one-line hint that goes
-  away after first use.
 
 ## Data we already download but don't use (25 Nov 2026)
 

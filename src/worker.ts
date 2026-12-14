@@ -380,10 +380,11 @@ async function apiNear(url: URL, env: Env) {
     .map((p): Row & { dist_m: number } => ({ ...p, dist_m: Math.round(haversine(lat, lng, p.lat as number, p.lng as number)) }))
     .filter((p) => p.dist_m <= r).sort((a, b) => a.dist_m - b.dist_m);
   // counted per species, not per name: NParks gives some different species the same common name (or "Tree")
-  const species = new Map<string, { name: string; n: number }>();
+  // name: the label older app versions show; common and scientific let the app lead with the scientific name
+  const species = new Map<string, { name: string; common: unknown; scientific: unknown; n: number }>();
   for (const t of trees) {
     const k = String(t.species_id ?? `${t.common}|${t.scientific}`);
-    const e = species.get(k) ?? { name: speciesLabel(t.common, t.scientific), n: 0 };
+    const e = species.get(k) ?? { name: speciesLabel(t.common, t.scientific), common: t.common ?? null, scientific: t.scientific ?? null, n: 0 };
     e.n++;
     species.set(k, e);
   }

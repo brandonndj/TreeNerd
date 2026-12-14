@@ -2,6 +2,28 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
+## 2026-12-14: Scientific names first, clearer species search, working bars, no age 0
+
+### Changed
+- On iPhone, moving the map by hand (dragging, pinching or turning it) lowers the open card to its title, so you can see the map. Swipe the card up to bring it back.
+- A first-time visitor sees a one-line tip at the bottom: tap a tree for its details, or press and hold the map to list the trees there. On a computer it says click and right-click. It goes away for good once you close it, open a tree, or press and hold the map.
+- Lists of species and trees, and search results, now lead with the scientific name, in italics, with the common name on the line under it, the same as a tree's card. This covers a place's top species and largest trees, the trees near a spot, recent changes, the widest tree trunks and the hover label on a computer. A species' page has its scientific name as the title, with the common name and family under it. Search results name species the same way.
+- Long lines on cards and lists now break onto a second line between their parts, never in the middle of one. For example, "6.9 m girth" and "15–18 m tall" move to separate lines instead of a distance splitting into "231" and "m". Heritage sites and hawker centres show their type on a second line.
+- On phones, search results now span the screen width, so long scientific names fit instead of being cut short.
+- A tree's card no longer shows an age where NParks records 0. NParks gives 0 to many trees with large trunks, and keeps it on trees planted more than a year earlier, so it isn't a real age. A planting date is still shown where NParks has one.
+
+### Fixed
+- After you search for a species or open a place, its trees now stand out on the map: they're drawn larger, on top, with a dark ring, and the other trees fade further. Tapping goes to that species' trees instead of a faded tree beside them.
+- On a species' page, opening one of the roads, parks or areas with the most of it now shows that road filtered to the species. A box at the top says what's shown and how many of the road's trees it is, lists those trees largest first, and has a button to show all trees there. The filter is kept in the link you share.
+- The "Species here" list for trees near a spot could show NParks' placeholder "Tree" instead of a name. It now shows the scientific name.
+- A tree whose NParks record has no edit date showed "Record updated 1 Jan 1970". That row is now left out.
+- The bars under each species in a list were always empty. They now fill in proportion to the number of trees, with the most common species filling its bar.
+
+### Internal
+- `nameHtml()` in `public/app.js` renders every species name from `treeHeading()` in `public/names.js`. `/api/near` adds `common` and `scientific` to each species and keeps `name`, which the app still shows for older Workers. New test in `tests/e2e/ui.test.mjs`.
+- CI: the Linux test job removes the runner's Microsoft apt source before installing Chromium. On 13 Dec 2026 that source answered 403, which stopped the install.
+- The phone bottom-sheet test now waits for the sheet's slide to finish before measuring it. On a slow CI runner it sometimes measured mid-slide and failed.
+
 ## 2026-12-11: More accurate tree cards and clearer wording
 
 ### Fixed

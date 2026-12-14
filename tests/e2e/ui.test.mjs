@@ -129,6 +129,227 @@ test("back and forward step through what was opened", async () => {
   await ctx.close();
 });
 
+test("lists and species pages lead with the scientific name, like tree cards; older data still shows names", async () => {
+  // owner's report, 11 Dec 2026: lists still led with common names, and "Species here" showed NParks' placeholder "Tree"
+  const lead = (sel) => page.$$eval(sel, (rows) => rows.map((r) => {
+    // two lines: the scientific name (italic), then the common name under it (owner's choice, 12 Dec 2026)
+    const names = r.querySelector(":scope > span:first-child .names"), [top, sub] = names ? names.children : [];
+    const sci = !!top?.firstElementChild?.matches(".sci-name") && !!top.querySelector("i");
+    const stacked = !sub || sub.getBoundingClientRect().top >= top.getBoundingClientRect().bottom - 1;
+    return { sci: sci && stacked, text: names ? [...names.children].map((c) => c.textContent.trim()).join(" | ") : r.textContent.trim() };
+  }));
+  let { ctx, page, errors } = await open("/?p=road/orchard-road");
+  await panelTitle(page, "Orchard Road");
+  await page.waitForSelector("#tree-list li");
+  for (const sel of [".bars .bar", "#tree-list li button"]) {
+    const rows = await lead(sel);
+    assert.ok(rows.length, sel);
+    assert.deepEqual(rows.filter((r) => !r.sci), [], `${sel}: rows not led by a scientific name`);
+  }
+  const bars = (await lead(".bars .bar")).map((r) => r.text);
+  assert.ok(bars.some((t) => /^Lagerstroemia floribunda \| Malayan Crape Myrtle$/.test(t)), JSON.stringify(bars));
+  // each bar is filled in proportion to its count, the largest full (owner's report, 11 Dec 2026: the bars were empty)
+  const fills = await page.$$eval(".bars .bar", (rows) => rows.map((r) => ({
+    n: Number(r.querySelector(".n").textContent.split("·")[0].replace(/\D/g, "")),
+    w: r.querySelector(".fill").getBoundingClientRect().width / r.querySelector(".track").getBoundingClientRect().width })));
+  const most = Math.max(...fills.map((f) => f.n));
+  for (const f of fills) assert.ok(Math.abs(f.w - f.n / most) < 0.02, `bar for ${f.n} is ${Math.round(f.w * 100)}% full`);
+  await ctx.close();
+
+  ({ ctx, page, errors } = await open("/?near=1.2994,103.8455,250"));
+  await page.waitForSelector(".bars .bar");
+  const near = await lead(".bars .bar");
+  assert.deepEqual(near.filter((r) => !r.sci), [], "Species here: rows not led by a scientific name");
+  assert.deepEqual(near.filter((r) => /(^|\| )(Tree|Palm|Unknown)$/.test(r.text)), [], "a placeholder shown as a name");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  // a species page: the scientific name is the title, the common name and family under it
+  ({ ctx, page, errors } = await open("/?s=3106"));
+  await panelTitle(page, "Samanea saman");
+  assert.equal(await page.$$eval("#panel-body h2 i", (is) => is.map((i) => i.textContent).join(" ")), "Samanea saman");
+  assert.match(await page.textContent("#panel-body .sub"), /^Rain Tree · Fabaceae/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+
+  // the live Worker before this change sent only "name" for nearby species: still shown, unchanged
+  ({ ctx, page, errors } = await open("/?near=1.2994,103.8455,250", undefined, B, (c) => c.route("**/api/near*", async (r) => {
+    const res = await r.fetch(), d = await res.json();
+    d.species = d.species.map(({ name, n }) => ({ name, n }));
+    await r.fulfill({ response: res, json: d });
+  })));
+  await page.waitForSelector(".bars .bar");
+  assert.ok((await page.textContent(".bars .bar")).trim().length > 2);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("iPhone: every card and list keeps each piece of a line whole, breaking between pieces; search names species like cards", async () => {
+  // owner's request, 12 Dec 2026: no long single lines; where a line is too long, two lines, split at a " · "
+  for (const path of IOS_VIEWS.filter((v) => /[?&](p|t|top|near)=/.test(v))) {
+    const { ctx, page, errors } = await open(path, { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+    await page.waitForSelector("#panel-body h2");
+    await page.waitForTimeout(300);
+    const bad = await page.evaluate(() => [...document.querySelectorAll("#panel-body .piece")].filter((e) => {
+      const lh = parseFloat(getComputedStyle(e).lineHeight) || parseFloat(getComputedStyle(e).fontSize) * 1.5;
+      return e.getBoundingClientRect().height > lh * 1.5 && e.getBoundingClientRect().width < e.parentElement.getBoundingClientRect().width - 1;
+    }).map((e) => e.textContent));
+    assert.deepEqual(bad, [], `${path}: a piece broken across lines`);
+    if (/[?&](p|t)=/.test(path)) assert.ok(await page.$("#panel-body .piece"), `${path}: lines aren't split into pieces`);
+    // a list's figures take at most half the row, so the name beside them isn't squeezed into a sliver
+    const wide = await page.$$eval("#panel-body .list .meta", (ms) => ms.filter((m) => m.getBoundingClientRect().width > m.parentElement.getBoundingClientRect().width / 2 + 1).length);
+    assert.equal(wide, 0, `${path}: figures wider than half a row`);
+    assert.deepEqual(errors, []);
+    await ctx.close();
+  }
+  const { ctx, page, errors } = await open("/");
+  await page.fill("#q", "rain tree");
+  await page.waitForFunction(() => document.querySelector("#results .r-name .sci-name"));
+  const first = await page.$eval("#results li[role=option] .r-name", (e) => [e.querySelector(".sci-name")?.textContent, e.querySelector(".r-alt")?.textContent]);
+  assert.deepEqual(first, ["Samanea saman", "Rain Tree"]);
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // on an iPhone the list is narrow: a name wraps onto another line rather than being cut short
+  const phone = await open("/", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await phone.page.fill("#q", "palm");
+  await phone.page.waitForFunction(() => document.querySelector("#results .r-name .sci-name"));
+  // no word split across lines ("Archontophoe" / "nix alexandrae")
+  const split = await phone.page.$$eval("#results .sci-name i", (is) => is.filter((i) => i.getClientRects().length > 1).map((i) => i.textContent));
+  assert.deepEqual(split, [], "words split across lines");
+  const cut = await phone.page.$$eval("#results .r-name", (ns) => ns.filter((n) => n.scrollWidth > n.clientWidth + 1 || getComputedStyle(n).textOverflow === "ellipsis").map((n) => n.textContent));
+  assert.deepEqual(cut, [], "names cut short");
+  assert.deepEqual(phone.errors, []);
+  await phone.ctx.close();
+});
+
+test("a species search: its trees stand out on the map, and a tap goes to them, not the faded trees beside them", async () => {
+  // owner's report, 12 Dec 2026: the filter wasn't clear, and its trees were hard to tap
+  const expose = (ctx) => ctx.route(/\/app\.js(\?|$)/, async (r) => {
+    const res = await r.fetch();
+    await r.fulfill({ response: res, body: `${await res.text()}\nwindow.__map = map;` });
+  });
+  const { ctx, page, errors } = await open("/?s=3106", undefined, B, expose);
+  await panelTitle(page, "Samanea saman");
+  await page.evaluate(() => window.__map.jumpTo({ center: [103.8443, 1.2998], zoom: 17.5, padding: { left: 0, right: 0, top: 0, bottom: 0 } }));
+  await page.waitForFunction(() => !window.__map.isMoving() && window.__map.areTilesLoaded() &&
+    window.__map.queryRenderedFeatures({ layers: ["trees"] }).length > 100);
+  await page.waitForTimeout(500); // the last tiles drawn
+  // a Rain Tree and another tree close to it: tap nearer the other one, within reach of both
+  const spot = await page.evaluate(() => {
+    const m = window.__map, fs = m.queryRenderedFeatures({ layers: ["trees"] });
+    const pt = (f) => m.project(f.geometry.coordinates);
+    const rains = fs.filter((f) => f.properties.s === 3106);
+    for (const rain of rains) {
+      const a = pt(rain);
+      // no other Rain Tree within reach, so the tap isn't ambiguous between two of them
+      if (rains.some((o) => o !== rain && o.properties.id !== rain.properties.id && Math.hypot(pt(o).x - a.x, pt(o).y - a.y) < 30)) continue;
+      for (const other of fs.filter((f) => f.properties.s !== 3106)) {
+        const b = pt(other), d = Math.hypot(a.x - b.x, a.y - b.y);
+        if (d > 4 && d < 12) return { x: b.x + (a.x - b.x) * 0.25, y: b.y + (a.y - b.y) * 0.25, rainId: rain.properties.id };
+      }
+    }
+    return null;
+  });
+  assert.ok(spot, "the fixture has a Rain Tree beside another tree");
+  // its trees are drawn larger than the rest, with a ring
+  const paint = await page.evaluate(() => JSON.stringify([window.__map.getPaintProperty("trees", "circle-radius"), window.__map.getPaintProperty("trees", "circle-stroke-color")]));
+  assert.match(paint, /"case",\["==",\["get","s"\],3106\]/);
+  const box = await page.locator("#map canvas").boundingBox();
+  await page.mouse.click(box.x + spot.x, box.y + spot.y);
+  await page.waitForFunction((id) => new URL(location.href).searchParams.get("t") === String(id), spot.rainId);
+  await panelTitle(page, "Samanea saman");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
+test("from a species' card, a road with the most of it opens filtered to that species, with a way back to all trees", async () => {
+  // owner's report, 12 Dec 2026: the road opened as a general view instead of the species they were looking at
+  const { ctx, page, errors, param } = await open("/?s=3106");
+  await panelTitle(page, "Samanea saman");
+  const road = await page.textContent("#panel-body h3 + .list button[data-kind] span");
+  await page.click("#panel-body h3 + .list button[data-kind]");
+  await panelTitle(page, road.trim());
+  await page.waitForSelector(".callout.filter");
+  assert.equal(param("ps"), "3106");
+  assert.match(await page.textContent(".callout.filter .filter-what"), /^Samanea saman\s*Rain Tree$/);
+  assert.match(await page.textContent("#ps-count"), /^[\d,]+ of [\d,]+ trees here$/);
+  // that species' trees come first, before the place's general figures
+  await page.waitForSelector("#tree-list li");
+  const order = await page.evaluate(() => {
+    const list = document.querySelector("#tree-list"), stats = document.querySelector("#panel-body .stats");
+    return !!(list.compareDocumentPosition(stats) & Node.DOCUMENT_POSITION_FOLLOWING);
+  });
+  assert.ok(order, "the filtered trees are listed above the place's figures");
+  const names = await page.$$eval("#tree-list .sci-name", (ns) => [...new Set(ns.map((n) => n.textContent))]);
+  assert.deepEqual(names, ["Samanea saman"]);
+  assert.deepEqual(errors, []);
+  // the link keeps the filter: opened afresh, as a shared link would be (a reload makes WebKit report the cancelled
+  // tile requests as errors)
+  const link = new URL(page.url());
+  await ctx.close();
+  const shared = await open(link.pathname + link.search);
+  await shared.page.waitForSelector(".callout.filter");
+  await shared.page.click("#ps-clear");
+  await shared.page.waitForFunction(() => !document.querySelector(".callout.filter"));
+  assert.equal(shared.param("ps"), null);
+  assert.equal((await shared.page.textContent("#panel-body h3:has(+ #tree-list)")).trim(), "Largest trees");
+  assert.deepEqual(shared.errors, []);
+  await shared.ctx.close();
+});
+
+test("first visit: a one-line tip, clear of the map's buttons, gone for good once closed or once a tree is opened", async () => {
+  // owner's choice, 12 Dec 2026
+  const { ctx, page, errors } = await open("/", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await page.waitForSelector("#hint");
+  assert.match(await page.textContent("#hint"), /^\s*Tap a tree for its details\. Press and hold the map to list the trees there\./);
+  const fit = await page.evaluate(() => {
+    const h = document.querySelector("#hint").getBoundingClientRect(), x = document.querySelector("#hint-close").getBoundingClientRect();
+    const credits = document.querySelector(".credits")?.getBoundingClientRect();
+    const hits = (a, b) => a && b && a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    return { inside: h.left >= 0 && h.right <= innerWidth && h.bottom <= innerHeight, x: [x.width, x.height], credits: !!credits, overCredits: hits(h, credits) };
+  });
+  assert.ok(fit.inside && fit.credits && !fit.overCredits, JSON.stringify(fit));
+  assert.ok(fit.x[0] >= 44 && fit.x[1] >= 44, `close button ${fit.x}`);
+  await page.tap("#hint-close");
+  assert.equal(await page.$("#hint"), null);
+  const again = await ctx.newPage(); // same browser, next visit
+  await again.goto(`${B}/`);
+  await again.waitForSelector("#legend-items label", { state: "attached" });
+  await again.waitForTimeout(500);
+  assert.equal(await again.$("#hint"), null, "shown again after being closed");
+  assert.deepEqual(errors, []);
+  await ctx.close();
+  // on a computer it says click and right-click; opening a tree retires it, and a card hides it meanwhile
+  const pc = await open("/");
+  await pc.page.waitForSelector("#hint");
+  assert.match(await pc.page.textContent("#hint"), /Click a tree for its details\. Right-click the map/);
+  await pc.page.evaluate(() => history.pushState(null, "", "/?t=10687021"));
+  await pc.page.evaluate(() => dispatchEvent(new PopStateEvent("popstate")));
+  await panelTitle(pc.page, "Samanea saman");
+  assert.equal(await pc.page.$("#hint"), null);
+  assert.equal(await pc.page.evaluate(() => localStorage.getItem("treenerd-hint-seen")), "1");
+  assert.deepEqual(pc.errors, []);
+  await pc.ctx.close();
+});
+
+test("iPhone: moving the map by hand lowers the card to its title; the app's own moves don't", async () => {
+  // owner's request, 12 Dec 2026
+  const { ctx, page, errors } = await open("/?p=road/orchard-road", { ...devices["iPhone 13"], deviceScaleFactor: 1 });
+  await panelTitle(page, "Orchard Road");
+  await page.waitForFunction(() => !document.querySelector("#panel").getAnimations().some((a) => a.playState === "running"));
+  const tall = (await page.locator("#panel").boundingBox()).height;
+  assert.ok(tall > 400, `card opens at ${tall}`);
+  // a drag on the strip of map above the card
+  await page.mouse.move(200, 160);
+  await page.mouse.down();
+  await page.mouse.move(240, 200, { steps: 8 });
+  await page.mouse.up();
+  await page.waitForFunction((h) => document.querySelector("#panel").getBoundingClientRect().height < h / 2, tall);
+  await panelTitle(page, "Orchard Road"); // still open, at its title
+  assert.deepEqual(errors, []);
+  await ctx.close();
+});
+
 test("tree card: details, wood density note, share link", async () => {
   const { ctx, page, errors } = await open("/?t=10687021");
   // the scientific name is the heading, in italics; the common name and family sit under it (owner's choice, 11 Dec 2026)
@@ -686,6 +907,8 @@ test("wide screens can't zoom out past the basemap", async () => {
 test("phone: bottom sheet, collapsed legend, theme toggle", async () => {
   const { ctx, page, errors } = await open("/?p=road/orchard-road", { ...devices["iPhone 13"] });
   await panelTitle(page, "Orchard Road");
+  // the sheet slides to its height (a .22 s transition): measure once it's there, not partway (slow CI runners caught it at 62%)
+  await page.waitForFunction(() => !document.querySelector("#panel").getAnimations().some((a) => a.playState === "running"));
   const box = await page.locator("#panel").boundingBox();
   const vp = page.viewportSize();
   // a card opens at 70% of the screen (owner's choice, 25 Nov 2026): most of it shows, with a strip of map above
@@ -733,7 +956,9 @@ test("tree card: age is NParks' estimate (29+ for trees recorded from the start)
   await ctx.close();
   // a planting date is NParks' record (it may be when the tree was plotted); one that can't be true is dropped, with its age
   for (const [date, age, want, wantAge] of [["1942-07-01", 83, "1 Jul 1942 (NParks' record)", "~83 years (NParks' estimate)"],
-    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"]]) {
+    ["1400-11-06", 625, undefined, undefined], [null, 3, undefined, "~3 years (NParks' estimate)"],
+    // NParks' 0 isn't an age to show: it's on big trunks, and on trees planted long before (owner's choice, 12 Dec 2026)
+    [null, 0, undefined, undefined], ["2025-04-05", 0, "5 Apr 2025 (NParks' record)", undefined]]) {
     const t = await open("/?t=999001", undefined, B, stubTree(TREE({ date_planted: date, age, girth_m: 1.3, girth_band: "1.0-1.5",
       species: { id: 6437, scientific: "Wild Species", common: null, family: null, native: null, aliases: [] } })));
     await t.page.waitForSelector("#panel-body dl.kv");
@@ -744,6 +969,17 @@ test("tree card: age is NParks' estimate (29+ for trees recorded from the start)
     assert.equal(await t.page.textContent("#panel-body h2"), "Species not identified");
     await t.ctx.close();
   }
+});
+
+test("tree card: a record with no edit date has no \"Record updated\" row, not 1 Jan 1970", async () => {
+  // review finding, 13 Dec 2026: the build stores a missing last_edited_date as null
+  const { ctx, page, errors } = await open("/?t=999001", undefined, B, stubTree(TREE({ last_edited: null })));
+  await page.waitForSelector("#panel-body dl.kv");
+  const rows = await cardRows(page);
+  assert.equal(rows["Record updated"], undefined);
+  assert.doesNotMatch(await page.textContent("#panel-body"), /1970/);
+  assert.deepEqual(errors, []);
+  await ctx.close();
 });
 
 test("weather times are Singapore's on a device set to another time zone; 950 m reads 1.0 km", async () => {
@@ -822,7 +1058,7 @@ test("iPhone: after a card opens, zooming and panning out stays inside the basem
 // ---- iPhone and iPad: the devices TreeNerd is mostly used on
 const IOS = [["iPhone portrait", "iPhone 15 Pro"], ["iPhone landscape", "iPhone 15 Pro landscape"],
   ["iPad Mini portrait", "iPad Mini"], ["iPad Pro 11 portrait", "iPad Pro 11"], ["iPad Pro 11 landscape", "iPad Pro 11 landscape"]];
-const IOS_VIEWS = ["/", "/?p=road/orchard-road", "/?t=10687021", "/?top=road:trees", "/?top=changes",
+const IOS_VIEWS = ["/", "/?p=road/orchard-road", "/?p=road/orchard-road&ps=3106", /* a place filtered to one species */ "/?t=10687021", "/?top=road:trees", "/?top=changes",
   "/?p=trail/central-cycling-paths", "/?p=subzone/ntsz06", "/?near=1.2994,103.8455,250", "/?top=planning_area:per_resident",
   "/?c=2,3", // a tree-type filter on: the "Show all" button and the filtered header
   "/?p=tca/central-tree-conservation-area", "/?tca=1", // a Tree Conservation Area page; the areas switch on
