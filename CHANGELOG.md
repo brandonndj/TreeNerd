@@ -2,7 +2,7 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
-## 2026-12-13: Scientific names first, clearer species search, working bars, no age 0
+## 2026-12-14: Scientific names first, clearer species search, working bars, no age 0
 
 ### Changed
 - On iPhone, moving the map by hand (dragging, pinching or turning it) lowers the open card to its title, so you can see the map. Swipe the card up to bring it back.
