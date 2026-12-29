@@ -5,10 +5,12 @@ Usage:  python -m pipeline.fetch [trees|tables|datagovsg|roads|wcvp|wood|trails|
 from __future__ import annotations
 
 import concurrent.futures as cf
+import datetime as dt
 import json
 import shutil
 import sys
 import time
+from pathlib import Path
 
 from .common import DATAGOVSG_KEY, RAW, SOURCES, http, http_json, log, write_json
 
@@ -92,7 +94,52 @@ def fetch_tables():
 
 
 # ---------------------------------------------------------------- data.gov.sg
+# The last complete copy of each data.gov.sg source, kept between runs by the data workflow (GitHub cache,
+# saved only when the whole run succeeds). A fresh download with far fewer records than that copy is
+# almost always a broken upload (NParks' parks file on 22 Dec 2026 had 105 areas instead of about 440),
+# so the kept copy is used instead and the workflow opens an issue saying so. See docs/DECISIONS.md.
+KEPT = RAW / "kept"
+KEPT_USED = RAW / "kept_used.json"
+SHRINK_LIMIT = 0.8   # a download with under 80% of the kept copy's records is not trusted
+KEPT_MAX_AGE_DAYS = 42  # older than six weekly updates, a kept copy is too old to stand in
+
+
+def record_count(path: Path) -> int:
+    """Rows in a CSV, or features in a GeoJSON file."""
+    if path.suffix == ".csv":
+        with open(path, newline="") as f:
+            return max(sum(1 for _ in f) - 1, 0)
+    return len(json.loads(path.read_text()).get("features") or [])
+
+
+def settle_download(name: str, dest: Path, kept_dir: Path = KEPT, today: dt.date | None = None) -> dict | None:
+    """Compare a fresh download with the last complete copy and keep whichever is trustworthy.
+
+    Returns None when the download is used (and becomes the kept copy), or a note when the kept copy
+    was put in its place. Raises if the download is far smaller and there's no recent copy to use."""
+    today = today or dt.date.today()
+    kept, index_path = kept_dir / dest.name, kept_dir / "index.json"
+    index = json.loads(index_path.read_text()) if index_path.exists() else {}
+    n = record_count(dest)
+    prev = index.get(dest.name)
+    if prev and kept.exists() and n < SHRINK_LIMIT * prev["count"]:
+        age = (today - dt.date.fromisoformat(prev["saved"])).days
+        if age > KEPT_MAX_AGE_DAYS:
+            raise RuntimeError(f"data.gov.sg {name}: {n} records, down from {prev['count']}, and the kept copy "
+                               f"is {age} days old; refusing to continue")
+        shutil.copyfile(kept, dest)
+        log(f"data.gov.sg {name}: only {n:,} records, down from {prev['count']:,} in the copy kept from "
+            f"{prev['saved']}; using the kept copy")
+        return {"source": name, "downloaded": n, "kept": prev["count"], "kept_from": prev["saved"]}
+    kept_dir.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(dest, kept)
+    index[dest.name] = {"count": n, "saved": today.isoformat()}
+    index_path.write_text(json.dumps(index, indent=1, sort_keys=True))
+    return None
+
+
 def fetch_datagovsg(only=None):
+    used_kept = []
     for name, cfg in DGS["datasets"].items():
         if only is not None and name not in only:
             continue
@@ -107,6 +154,9 @@ def fetch_datagovsg(only=None):
                     raise RuntimeError(r.get("errorMsg") or "no url yet")
                 dest.write_bytes(http(url, timeout=600))
                 log(f"data.gov.sg {name}: {dest.stat().st_size / 1e6:.1f} MB")
+                note = settle_download(name, dest)
+                if note:
+                    used_kept.append(note)
                 break
             except Exception as e:  # rate limited (429) or still preparing
                 if attempt == 5:
@@ -116,6 +166,11 @@ def fetch_datagovsg(only=None):
                     break
                 time.sleep(10 * (attempt + 1))
         time.sleep(1 if DATAGOVSG_KEY else 4)  # be polite: download API is rate limited
+    if only is None:  # the full fetch starts the list afresh; the SLA roads fallback adds to it
+        KEPT_USED.unlink(missing_ok=True)
+    if used_kept:
+        earlier = json.loads(KEPT_USED.read_text()) if KEPT_USED.exists() else []
+        write_json(KEPT_USED, earlier + used_kept, compact=False)
 
 
 # ---------------------------------------------------------------------- roads

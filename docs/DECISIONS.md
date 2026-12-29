@@ -263,6 +263,17 @@ it, and the site keeps the previous data. A real drop that large is rare enough 
 **Kew's checklist has a fallback.** The data workflow keeps the last copy (GitHub cache); if Kew can't be
 reached, that copy is used rather than stopping the update. It changes a few times a year.
 
+**A data.gov.sg file that shrinks a lot is replaced by the last complete copy.** On 22 Dec 2026 NParks
+republished its parks outlines with 105 areas instead of about 440 (most of East Coast Park, Bishan-Ang
+Mo Kio Park and others missing), and the audit stopped two updates in a row. The data workflow now keeps
+the last complete copy of each data.gov.sg source (GitHub cache, saved only when a whole run succeeds).
+A fresh download with under 80% of that copy's records is set aside and the copy is used; the run says so
+in its summary and opens an issue, so a person checks whether the source has really changed. A copy more
+than 42 days old isn't used: the update stops instead. *Why:* a broken upload shouldn't hold back the
+weekly tree update, and the previous NParks file is still NParks' data, a week or two older. Cost: a few
+hundred MB of GitHub cache; no extra updates or database writes. With nothing kept yet (the first run
+after this change), a shrunken file still stops the update through the audit, as before.
+
 **/status shows whether GitHub still runs the weekly update.** GitHub switches off scheduled workflows
 after 60 days without activity in a public repository, which would stop updates silently.
 

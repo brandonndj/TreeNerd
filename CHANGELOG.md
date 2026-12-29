@@ -2,6 +2,12 @@
 
 What changed for people using TreeNerd, newest first. New entries are posted to the [Telegram channel](https://t.me/treenerd) when they go live; entries under "Internal" are for developers and aren't posted.
 
+## 2026-12-29: A broken source file no longer stops the data update
+
+### Internal
+- Data pipeline: the workflow keeps the last complete copy of each data.gov.sg source. When a fresh download has under 80% of that copy's records (NParks' parks file on 22 Dec 2026 had 105 areas instead of about 440), the copy is used, the run summary lists it and an issue is opened. A copy over 42 days old isn't used. New tests in `tests/test_fetch.py`.
+- The issue opened for a failed data update now quotes the audit's reasons.
+
 ## 2026-12-14: Scientific names first, clearer species search, working bars, no age 0
 
 ### Changed
