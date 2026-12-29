@@ -56,6 +56,15 @@ jobs:
           key: wcvp-${{ github.run_id }}
           restore-keys: wcvp-
 
+      # The last complete copy of each data.gov.sg source. pipeline/fetch.py uses it in place of a download
+      # with far fewer records (a broken upload). The cache is only saved when the whole run succeeds.
+      - name: Restore the last complete data.gov.sg sources
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: build/raw/kept
+          key: dgs-kept-${{ github.run_id }}
+          restore-keys: dgs-kept-
+
       - name: Cache tippecanoe
         id: tippecanoe
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
@@ -108,7 +117,8 @@ jobs:
       - name: Accuracy audit
         # Re-counts every figure from the tree table and compares a sample of trees with NParks'
         # live records. A failure stops here: nothing is published.
-        run: python -m pipeline.audit
+        shell: bash
+        run: python -m pipeline.audit 2>&1 | tee build/audit.log
 
       - name: Build vector tiles
         run: |
@@ -129,6 +139,12 @@ jobs:
             cat build/out/meta.json
             echo '```'
             printf 'Reason: %s\n' "${REASON:0:200}"
+            if [ -f build/raw/kept_used.json ]; then
+              echo "**Kept copies used** (a fresh download had far fewer records):"
+              echo '```json'
+              cat build/raw/kept_used.json
+              echo '```'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -245,5 +261,27 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
-          gh issue create --repo "$GITHUB_REPOSITORY" --title "Data update failed ($(date -u +%F))" \
-            --body "The data pipeline run failed, so the site is still showing the previous data. Run: $RUN_URL"
+          mkdir -p build
+          {
+            echo "The data pipeline run failed, so the site is still showing the previous data. Run: $RUN_URL"
+            if grep -q "AUDIT FAILED" build/audit.log 2>/dev/null; then
+              echo; echo "The accuracy audit stopped it:"; echo '```'
+              grep "AUDIT FAILED" build/audit.log | cut -c1-300 | head -20
+              echo '```'
+            fi
+          } > build/issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Data update failed ($(date -u +%F))" --body-file build/issue.md
+
+      - name: Open an issue if a kept copy stood in for a source
+        if: success() && env.PUBLISH == 'true' && hashFiles('build/raw/kept_used.json') != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The update was published, but these data.gov.sg sources downloaded with far fewer records than"
+            echo "last time, so the previous complete copy was used for them. If the smaller file is correct, the"
+            echo "source has really changed: decide how the site should handle it. Run: $RUN_URL"
+            echo; echo '```json'; cat build/raw/kept_used.json; echo '```'
+          } > build/issue.md
+          gh issue create --repo "$GITHUB_REPOSITORY" --title "Data update used a kept copy of a source ($(date -u +%F))" --body-file build/issue.md
