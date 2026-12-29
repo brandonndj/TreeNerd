@@ -20,30 +20,31 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: "3.12"
-      - name: Download and list
+      - name: Look for a parks layer on NParks' map server
         run: |
           python - <<'PY'
-          from pipeline import fetch
-          from pipeline.common import RAW
-          import json, collections
-          RAW.mkdir(parents=True, exist_ok=True)
-          fetch.fetch_datagovsg(only={"parks_nature_reserves", "parks_points", "park_facilities"})
-          for n in ["parks_nature_reserves", "parks_points"]:
-              d = json.load(open(RAW / f"dgs_{n}.geojson"))
-              feats = d["features"]
-              print(f"== {n}: {len(feats)} features")
-              print("keys:", sorted(feats[0]["properties"]) if feats else None)
-              upd = collections.Counter(str(f["properties"].get("FMEL_UPD_D"))[:8] for f in feats)
-              print("FMEL_UPD_D:", upd.most_common(10))
-              for f in feats:
-                  p = f["properties"]
-                  print("  ", p.get("NAME"), "|", p.get("L_CODE"), "|", p.get("N_RESERVE"), "|", (f.get("geometry") or {}).get("type"))
-          d = json.load(open(RAW / "dgs_park_facilities.geojson"))
-          print("== park_facilities:", len(d["features"]))
-          print(collections.Counter(f["properties"].get("CLASS") for f in d["features"]).most_common(60))
+          from pipeline.common import http_json, SOURCES
+          base = SOURCES["arcgis"]["base"]
+          svcs = http_json(base, {"f": "json"})["services"]
+          print(len(svcs), "services")
+          for s in svcs:
+              name = s["name"]
+              if not any(w in name.lower() for w in ("park", "reserve", "green", "managed")):
+                  continue
+              url = f"{base}/{name}/{s['type']}"
+              try:
+                  meta = http_json(url, {"f": "json"})
+              except Exception as e:
+                  print(name, "ERR", e); continue
+              for lyr in meta.get("layers", []):
+                  try:
+                      n = http_json(f"{url}/{lyr['id']}/query", {"where": "1=1", "returnCountOnly": "true", "f": "json"}).get("count")
+                  except Exception as e:
+                      n = f"ERR {e}"
+                  print(f"{name}/{s['type']}/{lyr['id']} | {lyr['name']} | {lyr.get('geometryType')} | {n}")
           PY
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: parks-raw
-          path: build/raw/
+          path: data/sources.json
           retention-days: 3
